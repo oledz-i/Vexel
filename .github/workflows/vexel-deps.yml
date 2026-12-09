@@ -1,0 +1,43 @@
+name: Vexel Xbox deps (Mesa UWP + SDL3 UWP)
+
+# Fetches the prebuilt UWP builds of Mesa (Dozen: Vulkan on D3D12) and SDL3 from
+# XboxEmulationHub and caches them for the Xbox app build.
+on:
+  push:
+    paths:
+      - '.github/workflows/vexel-deps.yml'
+  workflow_dispatch:
+
+env:
+  MESA_TAG: '26.3.1'
+  SDL_TAG: 'release-uwp-3.4.22-1'
+
+jobs:
+  deps:
+    runs-on: windows-2022
+    steps:
+      - name: Download releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p deps/mesa deps/sdl3
+          gh release view "$MESA_TAG" -R XboxEmulationHub/mesa-uwp --json assets --jq '.assets[] | "\(.name) \(.size)"'
+          gh release view "$SDL_TAG" -R XboxEmulationHub/SDL3-UWP --json assets --jq '.assets[] | "\(.name) \(.size)"'
+          gh release download "$MESA_TAG" -R XboxEmulationHub/mesa-uwp -D deps/mesa
+          gh release download "$SDL_TAG" -R XboxEmulationHub/SDL3-UWP -D deps/sdl3
+
+      - name: Unpack and list
+        shell: pwsh
+        run: |
+          foreach ($d in @('deps/mesa', 'deps/sdl3')) {
+            Get-ChildItem $d -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath (Join-Path $d $_.BaseName) -Force }
+            Get-ChildItem $d -Filter *.7z | ForEach-Object { 7z x $_.FullName "-o$(Join-Path $d $_.BaseName)" -y | Out-Null }
+          }
+          Get-ChildItem deps -Recurse -File | Where-Object { $_.Extension -notin '.h','.hpp','.inl' } | ForEach-Object { "{0,12:N0}  {1}" -f $_.Length, $_.FullName.Substring((Get-Location).Path.Length + 1) }
+          Get-ChildItem deps -Recurse -Filter *.json | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName }
+
+      - uses: actions/cache/save@v4
+        with:
+          path: deps
+          key: vexel-uwp-deps-${{ env.MESA_TAG }}-${{ env.SDL_TAG }}
