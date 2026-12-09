@@ -8,6 +8,8 @@
 #include "text_input.h"
 #include "themes.h"
 
+#include <set>
+
 using namespace vexel::input;
 
 namespace vexel::shell {
@@ -121,7 +123,45 @@ void init() {
     g_state.page_anim = (float)g_state.page;
     reload_themes();
     library().start_scan();
+    emu::start_core();
     audio::play_sfx(Sfx::Boot);
+}
+
+// Background jobs that need the core: firmware drops and encrypted dumps
+static void core_jobs(float dt) {
+    static float timer = 0.f;
+    static std::set<std::string> tried;
+    timer += dt;
+    if (timer < 2.f || !emu::core_ready())
+        return;
+    timer = 0.f;
+    if (emu::firmware_progress() < 0 && !emu::pending_firmware_files().empty()) {
+        if (emu::install_pending_firmware([](const std::string &v) {
+                post_ui([v] {
+                    toast(v.empty() ? "Firmware install didn't finish. Check the files in the firmware folder." : "Firmware " + v + " installed", 5.0);
+                    for (auto &g : library().games())
+                        g->live = {};
+                    reload_themes();
+                    audio::rescan_music();
+                });
+            }))
+            toast("Installing firmware...");
+    }
+    for (auto &g : library().games()) {
+        if (g->state != GameState::NeedsDecrypt || tried.count(g->title_id))
+            continue;
+        tried.insert(g->title_id);
+        g->state = GameState::Installing;
+        g->status_text = "Decrypting";
+        std::string title = g->title;
+        emu::install_game(g, [title](bool ok, const std::string &) {
+            post_ui([ok, title] {
+                toast(ok ? title + " is ready" : "Couldn't decrypt " + title + " (missing license?)");
+                library().start_scan();
+            });
+        });
+        break; // one at a time
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -339,6 +379,12 @@ void draw_top_bar(ImDrawList *dl, float dt) {
     float rx = sz.x - ui::S(48) - cs.x;
     ui::text(dl, 38, ImVec2(rx, h / 2 - cs.y / 2), ui::kText, clock);
 
+    if (int fp = emu::firmware_progress(); fp >= 0) {
+        std::string t = "Installing firmware " + std::to_string(fp) + "%";
+        ImVec2 ts = ui::text_size(20, t);
+        rx -= ts.x + ui::S(60);
+        ui::pill(dl, ImVec2(rx, h / 2 - ts.y / 2 - ui::S(4)), 20, t, ui::kAmber, ui::kDark);
+    }
     std::string np = audio::now_playing();
     if (!np.empty() && settings().get_bool("music.enabled", true)) {
         np = ui::ellipsize(22, np, ui::S(460));
@@ -468,6 +514,7 @@ void frame(float dt) {
             f();
     }
 
+    core_jobs(dt);
     if (st.booting) {
         draw_boot(dl, dt);
         return;

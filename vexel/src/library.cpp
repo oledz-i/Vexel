@@ -251,6 +251,10 @@ GamePtr Library::load_game_dir(const std::wstring &dir) {
     // Encrypted dump (NoNpDrm style): sce_pfs present and the license file next to it
     bool has_pfs = fsx::is_dir(fsx::join(dir, L"sce_pfs"));
     bool decrypted_marker = fsx::exists(fsx::join(dir, L"sce_sys\\vexel_decrypted"));
+    // Games installed by Vexel (ux0:app) are already decrypted
+    std::wstring installed_root = fsx::lower(fsx::join(paths().vita, L"ux0\\app"));
+    if (fsx::lower(dir).rfind(installed_root, 0) == 0)
+        decrypted_marker = true;
     if (has_pfs && !decrypted_marker && !g->homebrew) {
         g->state = GameState::NeedsDecrypt;
         g->status_text = "Encrypted dump: decrypting on add";

@@ -92,6 +92,28 @@ set_target_properties(Vexel PROPERTIES
     VS_GLOBAL_ApplicationType "Windows Store"
     VS_GLOBAL_AppxBundle "Never"
     VS_GLOBAL_GenerateAppInstallerFile false)
+# The Vita3K core, built separately for Windows x64 (see .github/workflows/vexel-xbox.yml),
+# linked in as static libraries. Desktop-only DLLs are delay-loaded so the app still starts
+# on Xbox as long as those code paths are never used.
+option(VEXEL_WITH_CORE "Link the Vita3K core libraries" OFF)
+if(VEXEL_WITH_CORE)
+    file(GLOB_RECURSE VEXEL_CORE_LIBS "${VEXEL_CORE_LIB_DIR}/*.lib")
+    list(FILTER VEXEL_CORE_LIBS EXCLUDE REGEX "(gtest|gmock|benchmark|Qt6|/manual-link/)")
+    list(LENGTH VEXEL_CORE_LIBS VEXEL_CORE_LIB_COUNT)
+    message(STATUS "Vexel: linking ${VEXEL_CORE_LIB_COUNT} core libraries from ${VEXEL_CORE_LIB_DIR}")
+    target_include_directories(Vexel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../vita3k)
+    target_compile_definitions(Vexel PRIVATE VEXEL_WITH_CORE=1)
+    target_link_libraries(Vexel PRIVATE ${VEXEL_CORE_LIBS}
+        delayimp.lib kernel32.lib user32.lib gdi32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib
+        setupapi.lib winmm.lib imm32.lib version.lib cfgmgr32.lib hid.lib ws2_32.lib crypt32.lib
+        bcrypt.lib secur32.lib ncrypt.lib iphlpapi.lib dwmapi.lib uxtheme.lib shlwapi.lib userenv.lib
+        normaliz.lib wldap32.lib mfuuid.lib strmiids.lib)
+    foreach(dll user32 gdi32 shell32 setupapi winmm imm32 version cfgmgr32 hid dwmapi uxtheme shlwapi userenv opengl32 vulkan-1 iphlpapi wldap32 normaliz)
+        target_link_options(Vexel PRIVATE "/DELAYLOAD:${dll}.dll")
+    endforeach()
+    target_link_options(Vexel PRIVATE /IGNORE:4199 /IGNORE:4098 /IGNORE:4006 /IGNORE:4088 /FORCE:MULTIPLE /NODEFAULTLIB:libcmt.lib)
+endif()
+
 if(VEXEL_CERT_FILE)
     set_target_properties(Vexel PROPERTIES
         VS_GLOBAL_PackageCertificateKeyFile "${VEXEL_CERT_FILE}"
