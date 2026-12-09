@@ -128,6 +128,29 @@ static errno_t __cdecl vx_wfopen_s(FILE **out, const wchar_t *path, const wchar_
     return *out ? 0 : ENOENT;
 }
 
+// JIT memory (dynarmic): UWP only hands out executable memory through the FromApp
+// functions, and only with the codeGeneration capability.
+static LPVOID WINAPI vx_VirtualAlloc(LPVOID addr, SIZE_T size, DWORD type, DWORD protect) {
+    const bool exec = (protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+    if (!exec)
+        return VirtualAllocFromApp(addr, size, type, protect);
+    LPVOID p = VirtualAllocFromApp(addr, size, type, PAGE_READWRITE);
+    if (p && (type & MEM_COMMIT)) {
+        ULONG old = 0;
+        if (!VirtualProtectFromApp(p, size, protect, &old))
+            VirtualProtectFromApp(p, size, PAGE_EXECUTE_READ, &old);
+    }
+    return p;
+}
+
+static BOOL WINAPI vx_VirtualProtect(LPVOID addr, SIZE_T size, DWORD protect, PDWORD old) {
+    ULONG o = 0;
+    BOOL ok = VirtualProtectFromApp(addr, size, protect, &o);
+    if (old)
+        *old = o;
+    return ok;
+}
+
 // The core's import table entries. Defining them here makes the linker use these
 // instead of the ones in kernel32.lib.
 void *__imp_CreateFileW = (void *)&vx_CreateFileW;
@@ -143,6 +166,8 @@ void *__imp_GetFileAttributesExW = (void *)&vx_GetFileAttributesExW;
 void *__imp_SetFileAttributesW = (void *)&vx_SetFileAttributesW;
 void *__imp_FindFirstFileExW = (void *)&vx_FindFirstFileExW;
 void *__imp_FindFirstFileW = (void *)&vx_FindFirstFileW;
+void *__imp_VirtualAlloc = (void *)&vx_VirtualAlloc;
+void *__imp_VirtualProtect = (void *)&vx_VirtualProtect;
 void *__imp__wfopen = (void *)&vx_wfopen;
 void *__imp__wfsopen = (void *)&vx_wfsopen;
 void *__imp_fopen = (void *)&vx_fopen;
