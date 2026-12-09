@@ -132,6 +132,29 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
         if: steps.core.outputs.cache-matched-key != ''
 
+      - name: Runtime DLLs (Dozen + SDL and everything they import)
+        if: steps.core.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1).FullName
+          $dirs = @("$env:GITHUB_WORKSPACE\deps\mesa\26.3.1\bin", "$env:GITHUB_WORKSPACE\deps\sdl3\SDL-UWP\bin")
+          $avail = @{}
+          foreach ($d in $dirs) { Get-ChildItem $d -Filter *.dll -ErrorAction SilentlyContinue | ForEach-Object { $avail[$_.Name.ToLower()] = $_.FullName } }
+          Write-Host "Available: $($avail.Keys -join ', ')"
+          $want = [System.Collections.Generic.HashSet[string]]::new()
+          $queue = [System.Collections.Generic.Queue[string]]::new()
+          foreach ($n in @('vulkan_dzn.dll', 'sdl3.dll')) { if ($avail[$n]) { [void]$want.Add($n); $queue.Enqueue($n) } }
+          while ($queue.Count -gt 0) {
+            $n = $queue.Dequeue()
+            $deps = & $dumpbin /dependents $avail[$n] | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim().ToLower() }
+            Write-Host "$n imports: $($deps -join ', ')"
+            foreach ($dep in $deps) { if ($avail[$dep] -and $want.Add($dep)) { $queue.Enqueue($dep) } }
+          }
+          $list = ($want | ForEach-Object { $avail[$_] -replace '\\', '/' }) -join ';'
+          Write-Host "Packaging: $list"
+          echo "VEXEL_DLLS=$list" >> $env:GITHUB_ENV
+
       - name: Configure
         if: steps.core.outputs.cache-matched-key != ''
         shell: pwsh
@@ -140,7 +163,7 @@ jobs:
           "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0"
           "-DVEXEL_VERSION=$env:VEXEL_VERSION"
           "-DVEXEL_WITH_CORE=ON" "-DVEXEL_CORE_LIB_DIR=$env:GITHUB_WORKSPACE\core-libs"
-          "-DVEXEL_RUNTIME_DLLS=$env:GITHUB_WORKSPACE/deps/mesa/26.3.1/bin/vulkan_dzn.dll;$env:GITHUB_WORKSPACE/deps/mesa/26.3.1/bin/z-1.dll;$env:GITHUB_WORKSPACE/deps/sdl3/SDL-UWP/bin/SDL3.dll"
+          "-DVEXEL_RUNTIME_DLLS=$env:VEXEL_DLLS"
           "-DVEXEL_CERT_FILE=$env:RUNNER_TEMP\Vexel.pfx" "-DVEXEL_CERT_THUMBPRINT=$env:CERT_THUMB"
           -S vexel -B build
 
