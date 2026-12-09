@@ -68,8 +68,30 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
 
     void OnResuming(IInspectable const &, IInspectable const &) {}
 
+    // Last words for a crash: what and where, so a log grabbed over FTP says why it died
+    static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
+        auto *rec = ep->ExceptionRecord;
+        HMODULE mod = nullptr;
+        wchar_t name[MAX_PATH] = L"?";
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)rec->ExceptionAddress, &mod);
+        if (mod)
+            GetModuleFileNameW(mod, name, MAX_PATH);
+        const wchar_t *base = wcsrchr(name, L'\\');
+        vexel::log("CRASH: exception 0x%08X at %p (%ls+0x%llX)%s%s 0x%llX", (unsigned)rec->ExceptionCode, rec->ExceptionAddress,
+            base ? base + 1 : name, (unsigned long long)((uintptr_t)rec->ExceptionAddress - (uintptr_t)mod),
+            rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ? (rec->ExceptionInformation[0] == 1 ? ", writing" : rec->ExceptionInformation[0] == 8 ? ", executing" : ", reading") : "",
+            rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ? " address" : "",
+            rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION ? (unsigned long long)rec->ExceptionInformation[1] : 0ull);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
     void Run() {
         using namespace vexel;
+        SetUnhandledExceptionFilter(&on_crash);
+        std::set_terminate([] {
+            vexel::log("CRASH: std::terminate (an uncaught C++ exception)");
+            std::abort();
+        });
         init_paths_and_settings();
         log("Vexel %s starting", VEXEL_VERSION);
         if (!gpu().init(window_)) {
