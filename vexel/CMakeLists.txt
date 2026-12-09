@@ -68,7 +68,17 @@ set(VEXEL_SOURCES
 file(GLOB VEXEL_ASSETS ${VEXEL_ROOT}/assets/*)
 set_source_files_properties(${VEXEL_ASSETS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "Assets")
 
-add_executable(Vexel WIN32 ${VEXEL_SOURCES} ${VEXEL_ASSETS} Package.appxmanifest)
+# Ship the shader compiler next to the exe so ImGui's D3D12 shaders always compile
+set(VEXEL_EXTRA_CONTENT "")
+file(TO_CMAKE_PATH "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Redist/D3D/x64/d3dcompiler_47.dll" VEXEL_D3DCOMPILER)
+if(EXISTS "${VEXEL_D3DCOMPILER}")
+    configure_file("${VEXEL_D3DCOMPILER}" "${CMAKE_CURRENT_BINARY_DIR}/d3dcompiler_47.dll" COPYONLY)
+    set(VEXEL_EXTRA_CONTENT "${CMAKE_CURRENT_BINARY_DIR}/d3dcompiler_47.dll")
+    set_source_files_properties(${VEXEL_EXTRA_CONTENT} PROPERTIES VS_DEPLOYMENT_CONTENT 1)
+    message(STATUS "Packaging ${VEXEL_D3DCOMPILER}")
+endif()
+
+add_executable(Vexel WIN32 ${VEXEL_SOURCES} ${VEXEL_ASSETS} ${VEXEL_EXTRA_CONTENT} Package.appxmanifest)
 target_include_directories(Vexel PRIVATE src)
 target_link_libraries(Vexel PRIVATE vexel_imgui vexel_atrac9 vexel_pugixml vexel_miniz
     WindowsApp.lib d3d12.lib dxgi.lib d3dcompiler.lib xaudio2.lib

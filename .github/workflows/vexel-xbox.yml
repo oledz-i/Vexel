@@ -68,7 +68,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force upload | Out-Null
-          Get-ChildItem out -Recurse -Include *.appx,*.msix,*.cer | ForEach-Object { Copy-Item $_.FullName upload\ }
+          Get-ChildItem out -Recurse -Include *.msix,*.appx,*.cer | Where-Object { $_.Name -notmatch 'VCLibs\.(ARM|ARM64|x86)\.' } | ForEach-Object { Copy-Item $_.FullName upload\ }
           Get-ChildItem upload
 
       - uses: actions/upload-artifact@v4

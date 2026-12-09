@@ -148,10 +148,17 @@ static void find_audio(const std::wstring &dir, int depth, std::vector<std::wstr
 
 std::vector<std::wstring> vita_music_files() {
     std::vector<std::wstring> out;
+    std::vector<VitaTheme> copy;
+    {
+        std::lock_guard<std::mutex> l(g_mutex);
+        copy = g_themes;
+    }
     // The active theme's BGM comes first, like on a real Vita
-    if (auto t = active_theme(); t && !t->bgm.empty())
-        out.push_back(t->bgm);
-    for (auto &t : g_themes)
+    std::string active = settings().get("theme.active");
+    for (auto &t : copy)
+        if (t.id == active && !t.bgm.empty())
+            out.push_back(t.bgm);
+    for (auto &t : copy)
         if (!t.bgm.empty() && std::find(out.begin(), out.end(), t.bgm) == out.end())
             out.push_back(t.bgm);
     // Firmware music (installed system apps and data)

@@ -93,6 +93,10 @@ enum class SortMode { Title, RecentlyPlayed, PlayTime, TitleId };
 
 class Library {
 public:
+    ~Library() {
+        if (thread_.joinable())
+            thread_.join();
+    }
     void start_scan();                 // async rescan of all paths
     bool scanning() const { return scanning_; }
     std::vector<GamePtr> games();      // snapshot (thread safe)
