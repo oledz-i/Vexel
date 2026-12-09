@@ -15,6 +15,7 @@
 namespace renderer::vulkan {
 
 std::atomic<bool> vexel_frame_generation{ true };
+std::atomic<float> vexel_fsr_sharpening{ 0.2f };
 
 namespace {
 struct FgParams {

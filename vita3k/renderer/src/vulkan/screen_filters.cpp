@@ -26,7 +26,17 @@
 #include <algorithm>
 #include <cmath>
 
+#include <renderer/vulkan/frame_gen.h>
+
 namespace renderer::vulkan {
+
+static float vexel_sharpening() {
+#ifdef VEXEL_CORE
+    return vexel_fsr_sharpening.load(std::memory_order_relaxed);
+#else
+    return 0.2f;
+#endif
+}
 
 ScreenFilter::ScreenFilter(ScreenRenderer &screen_renderer)
     : screen(screen_renderer) {}
@@ -1228,7 +1238,7 @@ void FSRScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::
         cmd_buffer.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline_layout_rcas, 0, descriptor_sets[2 * screen.swapchain_image_idx + 1], {});
         RcasConstant rcas_out{
             .offset = vk::Extent2D{ 0, 0 },
-            .sharpening = 0.2f
+            .sharpening = vexel_sharpening()
         };
         cmd_buffer.pushConstants(pipeline_layout_rcas, vk::ShaderStageFlagBits::eCompute, 0, sizeof(RcasConstant), &rcas_out);
         cmd_buffer.dispatch(dispatch_x, dispatch_y, 1);
@@ -1278,8 +1288,7 @@ void FSRScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::
     cmd_buffer.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline_layout_rcas, 0, descriptor_sets[2 * screen.swapchain_image_idx + 1], {});
     RcasConstant rcas_constant{
         .offset = output_offset,
-        // some default value for sharpening
-        .sharpening = 0.2f
+        .sharpening = vexel_sharpening()
     };
     cmd_buffer.pushConstants(pipeline_layout_rcas, vk::ShaderStageFlagBits::eCompute, 0, sizeof(RcasConstant), &rcas_constant);
     cmd_buffer.dispatch(dispatch_x, dispatch_y, 1);

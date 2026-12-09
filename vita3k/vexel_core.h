@@ -57,6 +57,7 @@ struct BootOptions {
     std::string filter = "FSR"; // "FSR", "Bilinear", "Nearest"
     bool vsync = true;
     std::string splash; // picture shown until the game draws (UTF-8 path); falls back to pic0/icon0
+    float fsr_sharpness = 0.5f; // 0..1, 1 = sharpest
     bool frame_generation = true; // generated in-between frames when the game runs at 30 or below
     int width = 1920; // output size (Dozen renders the swapchain at the console's render size)
     int height = 1080;

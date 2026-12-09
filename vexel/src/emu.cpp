@@ -123,6 +123,8 @@ bool boot(const GamePtr &g, std::string &error) {
     opt.resolution = (float)(1 + std::clamp(geti("emu.resolution", 0), 0, 3));
     static const char *filters[] = {"Bilinear", "Nearest", "FSR", "FSR"};
     opt.filter = filters[std::clamp(geti("emu.upscaler", 2), 0, 3)];
+    auto getf = [&](const char *k, float def) { return gs.has(k) ? gs.get_float(k, def) : settings().get_float(k, def); };
+    opt.fsr_sharpness = geti("emu.upscaler", 2) == 3 ? 1.f : getf("emu.fsr_sharpness", 0.5f);
     opt.vsync = getb("emu.vsync", true);
     opt.frame_generation = getb("emu.framegen", true);
     // Never a black screen: show the best picture we have until the game draws

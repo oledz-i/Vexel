@@ -30,6 +30,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -231,6 +232,7 @@ bool boot(const BootOptions &options, std::string &error) {
     emuenv.cfg.current_config.screen_filter = options.filter;
     emuenv.cfg.current_config.v_sync = options.vsync;
     renderer::vulkan::vexel_frame_generation = options.frame_generation;
+    renderer::vulkan::vexel_fsr_sharpening = (1.f - std::clamp(options.fsr_sharpness, 0.f, 1.f)) * 0.4f;
     app::vexel_launch_splash = options.splash;
 
     LOG_INFO("Vexel: booting {} (resolution x{}, filter {}, vsync {}, frame generation {})", options.title_id, options.resolution, options.filter, options.vsync, options.frame_generation);

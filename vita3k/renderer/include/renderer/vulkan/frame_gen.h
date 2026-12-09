@@ -14,6 +14,8 @@ class ScreenRenderer;
 
 // Set by the Vexel app before a game boots
 extern std::atomic<bool> vexel_frame_generation;
+// FSR RCAS sharpening in stops (0 = sharpest)
+extern std::atomic<float> vexel_fsr_sharpening;
 
 class FrameGenerator {
 public:
