@@ -151,3 +151,12 @@ void *__imp__wfopen_s = (void *)&vx_wfopen_s;
 } // extern "C"
 
 #endif // VEXEL_WITH_CORE
+
+#ifdef VEXEL_WITH_CORE
+// Audio format GUIDs the core's audio library expects from ksuser/ksguid
+#include <guiddef.h>
+extern "C" {
+extern const GUID KSDATAFORMAT_SUBTYPE_PCM = {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+extern const GUID KSDATAFORMAT_SUBTYPE_IEEE_FLOAT = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+}
+#endif

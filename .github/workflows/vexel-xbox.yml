@@ -93,7 +93,7 @@ jobs:
         id: core
         with:
           path: core-libs
-          key: vexel-core-libs-${{ hashFiles('vita3k/**', 'CMakeLists.txt', 'cmake/**', 'external/CMakeLists.txt', 'vcpkg.json', '.gitmodules') }}
+          key: vexel-core-libs-${{ hashFiles('vita3k/**', 'CMakeLists.txt', 'cmake/**', 'external/CMakeLists.txt', 'vcpkg.json', '.gitmodules', '.github/workflows/vexel-core.yml') }}
           restore-keys: vexel-core-libs-
 
       - name: No core libraries yet

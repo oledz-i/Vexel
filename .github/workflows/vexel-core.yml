@@ -76,7 +76,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force core-libs | Out-Null
-          Get-ChildItem build/ci-windows-msvc -Recurse -Filter *.lib | Where-Object { $_.FullName -notmatch 'CMakeFiles' } | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force }
+          # Release libraries only (vcpkg also keeps debug builds with the same names)
+          Get-ChildItem build/ci-windows-msvc -Recurse -Filter *.lib | Where-Object { $_.FullName -notmatch 'CMakeFiles|[\\/]debug[\\/]|vcpkg_installed' } | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force }
           # Prebuilt FFmpeg for Windows x64 lives in the submodule
           Get-ChildItem external/ffmpeg -Recurse -Filter *.lib -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'win' -and $_.FullName -notmatch 'arm|x86[\\/]' } | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force }
           foreach ($d in @("$env:VCPKG_ROOT\installed\x64-windows-static-md\lib", "vcpkg_installed\x64-windows-static-md\lib", "build\ci-windows-msvc\vcpkg_installed\x64-windows-static-md\lib")) {
@@ -87,4 +88,4 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: core-libs
-          key: vexel-core-libs-${{ hashFiles('vita3k/**', 'CMakeLists.txt', 'cmake/**', 'external/CMakeLists.txt', 'vcpkg.json', '.gitmodules') }}
+          key: vexel-core-libs-${{ hashFiles('vita3k/**', 'CMakeLists.txt', 'cmake/**', 'external/CMakeLists.txt', 'vcpkg.json', '.gitmodules', '.github/workflows/vexel-core.yml') }}
