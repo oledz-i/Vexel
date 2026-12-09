@@ -178,6 +178,28 @@ jobs:
           /p:PackageCertificatePassword=vexel
           "/p:AppxPackageDir=$env:GITHUB_WORKSPACE\out\\"
 
+      - name: Complete package (runtime DLLs, core data, built-in shaders)
+        if: steps.core.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem out -Recurse -Filter "Vexel_*_x64.msix" | Select-Object -First 1
+          $bin = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1).DirectoryName
+          $layout = "$env:RUNNER_TEMP\layout"
+          & "$bin\makeappx.exe" unpack /p $pkg.FullName /d $layout /o | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "makeappx unpack failed" }
+          Remove-Item "$layout\AppxSignature.p7x", "$layout\AppxBlockMap.xml", "$layout\[Content_Types].xml" -Force -ErrorAction SilentlyContinue
+          $dlls = @($env:VEXEL_DLLS -split ';' | Where-Object { $_ })
+          $dxil = "${env:ProgramFiles(x86)}\Windows Kits\10\Redist\D3D\x64\dxil.dll"
+          if (Test-Path $dxil) { $dlls += $dxil }
+          foreach ($d in $dlls) { Copy-Item $d $layout -Force; Write-Host "added $(Split-Path $d -Leaf)" }
+          Copy-Item data "$layout\data" -Recurse -Force
+          Copy-Item vita3k\shaders-builtin "$layout\shaders-builtin" -Recurse -Force
+          & "$bin\makeappx.exe" pack /d $layout /p $pkg.FullName /o /l | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed" }
+          & "$bin\signtool.exe" sign /fd SHA256 /f "$env:RUNNER_TEMP\Vexel.pfx" /p vexel $pkg.FullName
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          Write-Host "Repacked $($pkg.Name): $([math]::Round($pkg.Length / 1MB, 1)) MB before"
+
       - name: Collect package
         if: steps.core.outputs.cache-matched-key != ''
         shell: pwsh
