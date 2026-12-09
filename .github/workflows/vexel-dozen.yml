@@ -1,0 +1,104 @@
+name: Vexel Dozen (Mesa Vulkan on D3D12)
+
+# Builds Mesa's Dozen driver (Vulkan on Direct3D 12) for x64 from the newest Mesa
+# release. The Vexel app loads vulkan_dzn.dll directly (there's no Vulkan loader on Xbox).
+on:
+  push:
+    paths:
+      - '.github/workflows/vexel-dozen.yml'
+      - 'vexel/dozen/**'
+  workflow_dispatch:
+    inputs:
+      mesa_ref:
+        description: 'Mesa tag or branch (empty = newest release)'
+        required: false
+
+jobs:
+  dozen:
+    name: Build Dozen
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick Mesa version
+        shell: bash
+        run: |
+          REF="${{ github.event.inputs.mesa_ref }}"
+          if [ -z "$REF" ]; then
+            REF=$(git ls-remote --tags --refs https://gitlab.freedesktop.org/mesa/mesa.git 'mesa-*' \
+              | sed 's|.*refs/tags/||' | grep -E '^mesa-[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          fi
+          echo "MESA_REF=$REF" >> $GITHUB_ENV
+          echo "Building $REF"
+
+      - name: Restore Dozen cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: dozen-out
+          key: vexel-dozen-${{ env.MESA_REF }}-${{ hashFiles('.github/workflows/vexel-dozen.yml', 'vexel/dozen/**') }}
+
+      - name: Get Mesa
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: git clone --depth 1 --branch "$MESA_REF" https://gitlab.freedesktop.org/mesa/mesa.git mesa
+
+      - name: Apply Vexel patches
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for p in vexel/dozen/*.patch; do
+            echo "Applying $p"
+            git -C mesa apply --3way "$GITHUB_WORKSPACE/$p" || git -C mesa apply "$GITHUB_WORKSPACE/$p"
+          done
+
+      - uses: actions/setup-python@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.12'
+
+      - name: Tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          pip install meson ninja mako packaging pyyaml
+          choco install winflexbison3 -y --no-progress
+
+      - uses: TheMrMilchmann/setup-msvc-dev@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          arch: x86_64
+
+      - name: Configure
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: mesa
+        run: >
+          meson setup build --backend=ninja --buildtype=release -Db_vscrt=md
+          -Dvulkan-drivers=microsoft-experimental -Dgallium-drivers= -Dopengl=false
+          -Dgles1=disabled -Dgles2=disabled -Degl=disabled -Dglx=disabled -Dllvm=disabled
+          -Dshared-glapi=disabled -Dbuild-tests=false -Dmicrosoft-clc=disabled -Dspirv-to-dxil=false
+          -Dzlib=disabled -Dzstd=disabled -Dexpat=disabled -Dvalgrind=disabled -Dlibunwind=disabled
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: mesa
+        run: ninja -C build
+
+      - name: Collect
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dozen-out | Out-Null
+          Get-ChildItem mesa/build -Recurse -Include vulkan_dzn.dll,vulkan_dzn.pdb,dzn_icd*.json | ForEach-Object { Copy-Item $_.FullName dozen-out\ }
+          $env:MESA_REF | Out-File dozen-out\mesa-version.txt
+          Get-ChildItem dozen-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dozen-${{ env.MESA_REF }}
+          path: dozen-out/
