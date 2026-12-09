@@ -108,8 +108,9 @@ if(VEXEL_WITH_CORE)
         delayimp.lib kernel32.lib user32.lib gdi32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib
         setupapi.lib winmm.lib imm32.lib version.lib cfgmgr32.lib hid.lib ws2_32.lib crypt32.lib
         bcrypt.lib secur32.lib ncrypt.lib iphlpapi.lib dwmapi.lib uxtheme.lib shlwapi.lib userenv.lib
-        normaliz.lib wldap32.lib mfuuid.lib strmiids.lib)
-    foreach(dll user32 gdi32 shell32 setupapi winmm imm32 version cfgmgr32 hid dwmapi uxtheme shlwapi userenv opengl32 vulkan-1 iphlpapi wldap32 normaliz)
+        normaliz.lib wldap32.lib mfuuid.lib strmiids.lib opengl32.lib avrt.lib pdh.lib ntdll.lib
+        powrprof.lib dbghelp.lib comctl32.lib)
+    foreach(dll user32 gdi32 shell32 setupapi winmm imm32 version cfgmgr32 hid dwmapi uxtheme shlwapi userenv opengl32 vulkan-1 iphlpapi wldap32 normaliz avrt pdh powrprof dbghelp comctl32)
         target_link_options(Vexel PRIVATE "/DELAYLOAD:${dll}.dll")
     endforeach()
     target_link_options(Vexel PRIVATE /IGNORE:4199 /IGNORE:4098 /IGNORE:4006 /IGNORE:4088 /FORCE:MULTIPLE /NODEFAULTLIB:libcmt.lib)
