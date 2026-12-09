@@ -96,6 +96,13 @@ jobs:
           key: vexel-core-libs-${{ hashFiles('vita3k/**', 'CMakeLists.txt', 'cmake/**', 'external/CMakeLists.txt', 'vcpkg.json', '.gitmodules', '.github/workflows/vexel-core.yml') }}
           restore-keys: vexel-core-libs-
 
+      - name: Restore UWP deps
+        if: steps.core.outputs.cache-matched-key != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: deps
+          key: vexel-uwp-deps-26.3.1-release-uwp-3.4.22-1
+
       - name: No core libraries yet
         if: steps.core.outputs.cache-matched-key == ''
         run: echo "The core workflow hasn't cached its libraries yet; skipping."
@@ -133,6 +140,7 @@ jobs:
           "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0"
           "-DVEXEL_VERSION=$env:VEXEL_VERSION"
           "-DVEXEL_WITH_CORE=ON" "-DVEXEL_CORE_LIB_DIR=$env:GITHUB_WORKSPACE\core-libs"
+          "-DVEXEL_RUNTIME_DLLS=$env:GITHUB_WORKSPACE/deps/mesa/26.3.1/bin/vulkan_dzn.dll;$env:GITHUB_WORKSPACE/deps/mesa/26.3.1/bin/z-1.dll;$env:GITHUB_WORKSPACE/deps/sdl3/SDL-UWP/bin/SDL3.dll"
           "-DVEXEL_CERT_FILE=$env:RUNNER_TEMP\Vexel.pfx" "-DVEXEL_CERT_THUMBPRINT=$env:CERT_THUMB"
           -S vexel -B build
 

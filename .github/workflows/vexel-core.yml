@@ -63,9 +63,17 @@ jobs:
         with:
           disable_annotations: true
 
+      # UWP builds of SDL3 and Mesa (Dozen) from XboxEmulationHub, fetched by vexel-deps.yml
+      - name: Restore UWP deps
+        uses: actions/cache/restore@v4
+        with:
+          path: deps
+          key: vexel-uwp-deps-26.3.1-release-uwp-3.4.22-1
+          fail-on-cache-miss: true
+
       - name: Configure
         shell: bash
-        run: cmake --preset ci-windows-msvc -DVEXEL_CORE=ON -DUSE_DISCORD_RICH_PRESENCE=OFF
+        run: cmake --preset ci-windows-msvc -DVEXEL_CORE=ON -DUSE_DISCORD_RICH_PRESENCE=OFF -DVITA3K_USE_SYSTEM_SDL=ON "-DSDL3_DIR=$GITHUB_WORKSPACE/deps/sdl3/SDL-UWP/cmake"
 
       - name: Build
         shell: bash
@@ -83,6 +91,7 @@ jobs:
           foreach ($d in @("$env:VCPKG_ROOT\installed\x64-windows-static-md\lib", "vcpkg_installed\x64-windows-static-md\lib", "build\ci-windows-msvc\vcpkg_installed\x64-windows-static-md\lib")) {
             if (Test-Path $d) { Get-ChildItem $d -Filter *.lib | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force } }
           }
+          Copy-Item deps/sdl3/SDL-UWP/lib/SDL3.lib core-libs\ -Force
           "{0} libraries, {1:N0} MB" -f (Get-ChildItem core-libs).Count, ((Get-ChildItem core-libs | Measure-Object Length -Sum).Sum / 1MB)
 
       - uses: actions/cache/save@v4

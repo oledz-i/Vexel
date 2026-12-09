@@ -37,6 +37,32 @@
 
 #include <overlay/display_manager.h>
 
+#ifdef VEXEL_CORE
+// Xbox: there is no Vulkan loader, so Mesa's Dozen driver (Vulkan on D3D12) is loaded directly
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+static PFN_vkGetInstanceProcAddr vexel_dozen_get_instance_proc_addr() {
+    static PFN_vkGetInstanceProcAddr gipa = [] {
+        HMODULE dzn = LoadPackagedLibrary(L"vulkan_dzn.dll", 0);
+        if (!dzn)
+            dzn = LoadLibraryExW(L"vulkan_dzn.dll", nullptr, 0);
+        if (!dzn) {
+            LOG_ERROR("Vexel: could not load vulkan_dzn.dll (error {})", GetLastError());
+            return static_cast<PFN_vkGetInstanceProcAddr>(nullptr);
+        }
+        auto f = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(dzn, "vk_icdGetInstanceProcAddr"));
+        if (!f)
+            f = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(dzn, "vkGetInstanceProcAddr"));
+        LOG_INFO("Vexel: Dozen loaded, vkGetInstanceProcAddr {}", f ? "found" : "missing");
+        return f;
+    }();
+    return gipa;
+}
+#endif
+
 #include <algorithm>
 #include <mutex>
 #include <string_view>
@@ -394,6 +420,11 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 
         if (!detect_patch_bcn(&texture_cache.support_dxt))
             return false;
+#elif defined(VEXEL_CORE)
+        PFN_vkGetInstanceProcAddr vk_get_instance_proc_addr = vexel_dozen_get_instance_proc_addr();
+        if (!vk_get_instance_proc_addr)
+            return false;
+        VULKAN_HPP_DEFAULT_DISPATCHER.init(vk_get_instance_proc_addr);
 #else
         VULKAN_HPP_DEFAULT_DISPATCHER.init();
 #endif
@@ -1786,6 +1817,11 @@ renderer::VulkanDeviceInfo renderer::enumerate_vulkan_devices(const std::string 
         if (!vk_get_instance_proc_addr)
             return info;
 
+        dispatch.init(vk_get_instance_proc_addr);
+#elif defined(VEXEL_CORE)
+        PFN_vkGetInstanceProcAddr vk_get_instance_proc_addr = vexel_dozen_get_instance_proc_addr();
+        if (!vk_get_instance_proc_addr)
+            return info;
         dispatch.init(vk_get_instance_proc_addr);
 #else
         dispatch.init();

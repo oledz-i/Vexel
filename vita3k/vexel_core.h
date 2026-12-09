@@ -47,4 +47,34 @@ struct AppEntry {
 std::vector<AppEntry> apps();
 bool refresh_apps();
 
+// ---- Playing a game ----
+// Graphics come from Vita3K's Vulkan renderer running on Mesa's Dozen (Vulkan on D3D12),
+// which presents straight to the app's CoreWindow. The app must release its own
+// swapchain before boot() and recreate it after the game stops.
+struct BootOptions {
+    std::string title_id; // app path (usually the title id)
+    float resolution = 1.0f; // internal resolution multiplier
+    std::string filter = "FSR"; // "FSR", "Bilinear", "Nearest"
+    bool vsync = true;
+    int width = 1920; // output size (Dozen renders the swapchain at the console's render size)
+    int height = 1080;
+};
+bool boot(const BootOptions &options, std::string &error);
+bool running(); // a game session is active
+bool stop_requested(); // the game asked to quit / crashed
+void stop();
+void pause(bool paused);
+bool paused();
+
+// Pad input from the app (merged with SDL gamepads). Buttons are SCE_CTRL_* bits.
+void set_pad(uint32_t buttons, float lx, float ly, float rx, float ry);
+
+struct Stats {
+    uint32_t fps = 0;
+    uint32_t ms_per_frame = 0;
+    uint64_t ram_mb = 0;
+};
+Stats stats();
+std::string log_path();
+
 } // namespace vexel_core

@@ -103,6 +103,22 @@ if(VEXEL_WITH_CORE)
     endforeach()
 endif()
 
+# Runtime DLLs for the core: Mesa Dozen (vulkan_dzn.dll + z-1.dll), SDL3 (UWP build), DXIL signer
+if(VEXEL_WITH_CORE)
+    file(TO_CMAKE_PATH "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Redist/D3D/x64/dxil.dll" VEXEL_DXIL)
+    if(EXISTS "${VEXEL_DXIL}")
+        list(APPEND VEXEL_RUNTIME_DLLS "${VEXEL_DXIL}")
+    endif()
+    foreach(dll ${VEXEL_RUNTIME_DLLS})
+        get_filename_component(name "${dll}" NAME)
+        configure_file("${dll}" "${CMAKE_CURRENT_BINARY_DIR}/runtime/${name}" COPYONLY)
+        set(copied "${CMAKE_CURRENT_BINARY_DIR}/runtime/${name}")
+        set_source_files_properties("${copied}" PROPERTIES VS_DEPLOYMENT_CONTENT 1)
+        list(APPEND VEXEL_CORE_CONTENT "${copied}")
+        message(STATUS "Vexel: packaging ${name}")
+    endforeach()
+endif()
+
 add_executable(Vexel WIN32 ${VEXEL_SOURCES} ${VEXEL_ASSETS} ${VEXEL_EXTRA_CONTENT} ${VEXEL_CORE_CONTENT} Package.appxmanifest)
 target_include_directories(Vexel PRIVATE src)
 target_link_libraries(Vexel PRIVATE vexel_imgui vexel_atrac9 vexel_pugixml vexel_miniz

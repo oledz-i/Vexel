@@ -4,9 +4,13 @@
 #include "archive.h"
 
 #include <app/functions.h>
+#include <app/session_controller.h>
 #include <app/state.h>
 #include <config/functions.h>
 #include <config/state.h>
+#include <ctrl/functions.h>
+#include <ctrl/state.h>
+#include <emuenv/app_launch_request.h>
 #include <emuenv/state.h>
 #include <io/state.h>
 #include <modules/module_parent.h>
@@ -14,12 +18,19 @@
 #include <packages/license.h>
 #include <packages/pkg.h>
 #include <packages/sfo.h>
+#include <renderer/frame_host.h>
+#include <renderer/state.h>
 #include <util/exit_code.h>
 #include <util/fs.h>
 #include <util/log.h>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
+
+#include <atomic>
 #include <memory>
 #include <mutex>
+#include <thread>
 
 namespace vexel_core {
 
@@ -164,6 +175,189 @@ std::vector<AppEntry> apps() {
 bool refresh_apps() {
     std::lock_guard<std::mutex> lock(g_mutex);
     return g_ready && app::init_apps_list(*g_emuenv);
+}
+
+// ---------------------------------------------------------------------------
+// Game sessions
+// ---------------------------------------------------------------------------
+namespace {
+
+// The "window" the renderer draws into. Dozen's UWP build presents to the app's
+// CoreWindow itself, so the handle only has to be non-null.
+class XboxFrameHost final : public renderer::FrameHost {
+public:
+    renderer::DisplayHandle handle() const override {
+        return renderer::Win32DisplayHandle{ reinterpret_cast<void *>(1) };
+    }
+    int drawable_width() const override { return width; }
+    int drawable_height() const override { return height; }
+    std::vector<std::string> font_dirs() const override { return {}; }
+    int width = 1920;
+    int height = 1080;
+};
+
+XboxFrameHost g_frame_host;
+std::unique_ptr<app::AppSessionController> g_session;
+std::thread g_session_thread;
+std::atomic<bool> g_running{ false };
+std::atomic<bool> g_quit{ false };
+std::atomic<bool> g_stop_requested{ false };
+std::mutex g_pad_mutex;
+uint32_t g_pad_buttons = 0;
+float g_pad_axes[4] = {};
+
+} // namespace
+
+bool boot(const BootOptions &options, std::string &error) {
+    if (!g_ready) {
+        error = "The core isn't ready yet";
+        return false;
+    }
+    if (g_running) {
+        error = "A game is already running";
+        return false;
+    }
+    if (g_session_thread.joinable())
+        g_session_thread.join();
+
+    EmuEnvState &emuenv = *g_emuenv;
+    g_frame_host.width = options.width;
+    g_frame_host.height = options.height;
+    emuenv.cfg.current_config.backend_renderer = "Vulkan";
+    emuenv.cfg.current_config.resolution_multiplier = options.resolution;
+    emuenv.cfg.current_config.screen_filter = options.filter;
+    emuenv.cfg.current_config.v_sync = options.vsync;
+
+    LOG_INFO("Vexel: booting {} (resolution x{}, filter {}, vsync {})", options.title_id, options.resolution, options.filter, options.vsync);
+
+    if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
+        LOG_WARN("Vexel: SDL_Init(audio, gamepad) failed: {}", SDL_GetError());
+    refresh_controllers(emuenv.ctrl, emuenv);
+
+    g_session = std::make_unique<app::AppSessionController>(emuenv);
+    AppLaunchRequest request{ .app_path = options.title_id };
+    if (!g_session->begin_launch(request, true)) {
+        error = "Vita3K can't find this game in its app list (" + options.title_id + ")";
+        LOG_ERROR("Vexel: {}", error);
+        g_session.reset();
+        return false;
+    }
+    if (!g_session->initialize_renderer(g_frame_host)) {
+        error = "The Vulkan renderer (Dozen) didn't start. Check vita3k.log.";
+        LOG_ERROR("Vexel: {}", error);
+        g_session->stop(app::AppSessionStopReason::LaunchFailure);
+        g_session.reset();
+        return false;
+    }
+    if (!g_session->initialize_runtime()) {
+        error = "The game's runtime didn't start. Check vita3k.log.";
+        LOG_ERROR("Vexel: {}", error);
+        g_session->stop(app::AppSessionStopReason::LaunchFailure);
+        g_session.reset();
+        return false;
+    }
+    if (!g_session->load_and_run()) {
+        error = "The game didn't load (missing firmware modules, or still encrypted?). Check vita3k.log.";
+        LOG_ERROR("Vexel: {}", error);
+        g_session->stop(app::AppSessionStopReason::LaunchFailure);
+        g_session.reset();
+        return false;
+    }
+    LOG_INFO("Vexel: game started: {}", emuenv.current_app_title);
+
+    g_quit = false;
+    g_stop_requested = false;
+    g_running = true;
+    g_session_thread = std::thread([] {
+        EmuEnvState &env = *g_emuenv;
+        app::LaunchRuntimeMetrics metrics{};
+        while (!g_quit) {
+            SDL_Event ev;
+            while (SDL_PollEvent(&ev)) {
+                if (ev.type == SDL_EVENT_GAMEPAD_ADDED || ev.type == SDL_EVENT_GAMEPAD_REMOVED)
+                    refresh_controllers(env.ctrl, env);
+            }
+            {
+                std::lock_guard<std::mutex> pad(g_pad_mutex);
+                std::lock_guard<std::mutex> lock(env.ctrl.mutex);
+                // The app's pad feed is only used when SDL sees no gamepad, so input isn't doubled
+                const bool use_app_pad = env.ctrl.controllers_num == 0;
+                env.ctrl.keyboard_state.buttons = use_app_pad ? g_pad_buttons : 0;
+                env.ctrl.keyboard_state.buttons_ext = use_app_pad ? g_pad_buttons : 0;
+                for (int i = 0; i < 4; ++i)
+                    env.ctrl.keyboard_state.axes[i] = use_app_pad ? g_pad_axes[i] : 0.f;
+            }
+            app::update_runtime_metrics(env, metrics);
+            if (env.take_app_launch_request() || g_session->stop_requested() || !g_session->is_running()) {
+                g_session->reset_stop_request();
+                g_stop_requested = true;
+                LOG_INFO("Vexel: the game asked to stop (or stopped)");
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        }
+    });
+    return true;
+}
+
+bool running() {
+    return g_running;
+}
+
+bool stop_requested() {
+    return g_stop_requested;
+}
+
+void stop() {
+    if (!g_running)
+        return;
+    LOG_INFO("Vexel: stopping game");
+    g_quit = true;
+    if (g_session_thread.joinable())
+        g_session_thread.join();
+    if (g_session) {
+        g_session->stop(app::AppSessionStopReason::UserRequest);
+        g_session.reset();
+    }
+    g_running = false;
+    g_stop_requested = false;
+    {
+        std::lock_guard<std::mutex> pad(g_pad_mutex);
+        g_pad_buttons = 0;
+        std::fill_n(g_pad_axes, 4, 0.f);
+    }
+}
+
+void pause(bool p) {
+    if (g_session)
+        g_session->set_pause_reason(app::AppSessionPauseReason::User, p);
+}
+
+bool paused() {
+    return g_session && g_session->is_paused();
+}
+
+void set_pad(uint32_t buttons, float lx, float ly, float rx, float ry) {
+    std::lock_guard<std::mutex> pad(g_pad_mutex);
+    g_pad_buttons = buttons;
+    g_pad_axes[0] = lx;
+    g_pad_axes[1] = ly;
+    g_pad_axes[2] = rx;
+    g_pad_axes[3] = ry;
+}
+
+Stats stats() {
+    Stats s;
+    if (!g_running || !g_emuenv || !g_emuenv->renderer)
+        return s;
+    const auto &po = g_emuenv->renderer->perf_overlay;
+    s.fps = po.fps;
+    s.ms_per_frame = po.ms_per_frame;
+    return s;
+}
+
+std::string log_path() {
+    return fs_utils::path_to_utf8(g_root.get_log_path());
 }
 
 } // namespace vexel_core

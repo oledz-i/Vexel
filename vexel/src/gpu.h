@@ -20,6 +20,10 @@ public:
 
     bool init(winrt::Windows::UI::Core::CoreWindow const &window);
     void resize(uint32_t width, uint32_t height);
+    // A game's Vulkan (Dozen) swapchain takes over the window while it runs
+    void release_swapchain();
+    bool restore_swapchain();
+    bool has_swapchain() const { return swapchain_ != nullptr; }
     void shutdown();
 
     // Frame
@@ -43,6 +47,7 @@ public:
     std::string adapter_name() const { return adapter_name_; }
 
 private:
+    bool create_swapchain();
     void create_targets();
     void destroy_targets();
     void flush_deferred_frees();
@@ -64,6 +69,7 @@ private:
     uint32_t width_ = 0, height_ = 0;
     UINT rtv_size_ = 0, srv_size_ = 0;
     std::string adapter_name_;
+    winrt::Windows::UI::Core::CoreWindow window_{nullptr};
 
     // SRV allocator
     std::mutex srv_mutex_;

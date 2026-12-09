@@ -4,6 +4,7 @@
 #include "art.h"
 #include "audio.h"
 #include "fsutil.h"
+#include "emu.h"
 #include "ftp.h"
 #include "gpu.h"
 #include "input.h"
@@ -105,12 +106,23 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             }
 
             input::update(dt);
+
+            // A game owns the screen (its Vulkan swapchain): just feed it input
+            if (emu::running()) {
+                emu::game_tick(dt);
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+                continue;
+            }
+
             ui::new_frame(dt, gpu().width(), gpu().height());
             shell::frame(dt);
             const float clear[4] = {0.027f, 0.035f, 0.07f, 1.f};
-            auto *list = gpu().begin_frame(clear);
-            ui::render(list);
-            gpu().end_frame(true);
+            if (auto *list = gpu().begin_frame(clear)) {
+                ui::render(list);
+                gpu().end_frame(true);
+            } else {
+                ImGui::EndFrame(); // a game took the screen this frame
+            }
 
             trim_timer += dt;
             if (trim_timer > 30.0) {
@@ -118,6 +130,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
                 ui::image_cache_trim();
             }
         }
+        emu::stop();
         settings().save();
 #ifdef VEXEL_DEV_BUILD
         ftp::stop();

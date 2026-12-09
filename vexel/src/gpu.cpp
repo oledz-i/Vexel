@@ -46,19 +46,9 @@ bool Gpu::init(winrt::Windows::UI::Core::CoreWindow const &window) {
     width_ = std::max<uint32_t>(1, (uint32_t)std::lround(bounds.Width * dpi / 96.f));
     height_ = std::max<uint32_t>(1, (uint32_t)std::lround(bounds.Height * dpi / 96.f));
 
-    DXGI_SWAP_CHAIN_DESC1 sd{};
-    sd.Width = width_;
-    sd.Height = height_;
-    sd.Format = kFormat;
-    sd.SampleDesc.Count = 1;
-    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.BufferCount = kFrames;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    sd.Scaling = DXGI_SCALING_STRETCH;
-    sd.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
-    ComPtr<IDXGISwapChain1> sc1;
-    VX_CHECK(factory_->CreateSwapChainForCoreWindow(queue_.Get(), winrt::get_unknown(window), &sd, nullptr, &sc1));
-    VX_CHECK(sc1.As(&swapchain_));
+    window_ = window;
+    if (!create_swapchain())
+        return false;
 
     D3D12_DESCRIPTOR_HEAP_DESC rd{};
     rd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
@@ -91,6 +81,52 @@ bool Gpu::init(winrt::Windows::UI::Core::CoreWindow const &window) {
 
     create_targets();
     return true;
+}
+
+bool Gpu::create_swapchain() {
+    DXGI_SWAP_CHAIN_DESC1 sd{};
+    sd.Width = width_;
+    sd.Height = height_;
+    sd.Format = kFormat;
+    sd.SampleDesc.Count = 1;
+    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.BufferCount = kFrames;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    sd.Scaling = DXGI_SCALING_STRETCH;
+    sd.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+    ComPtr<IDXGISwapChain1> sc1;
+    HRESULT hr = factory_->CreateSwapChainForCoreWindow(queue_.Get(), winrt::get_unknown(window_), &sd, nullptr, &sc1);
+    if (FAILED(hr)) {
+        log("CreateSwapChainForCoreWindow failed 0x%08X", (unsigned)hr);
+        return false;
+    }
+    sc1.As(&swapchain_);
+    return true;
+}
+
+void Gpu::release_swapchain() {
+    if (!swapchain_)
+        return;
+    wait_idle();
+    destroy_targets();
+    swapchain_.Reset();
+    log("App swapchain released for the game");
+}
+
+bool Gpu::restore_swapchain() {
+    if (swapchain_)
+        return true;
+    wait_idle();
+    // The window may still be held by the game's swapchain for a moment after it stops
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        if (create_swapchain()) {
+            create_targets();
+            log("App swapchain restored");
+            return true;
+        }
+        Sleep(50);
+    }
+    return false;
 }
 
 void Gpu::create_targets() {
@@ -132,6 +168,8 @@ void Gpu::wait_idle() {
 }
 
 ID3D12GraphicsCommandList *Gpu::begin_frame(const float clear[4]) {
+    if (!swapchain_)
+        return nullptr;
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();
     if (fence_->GetCompletedValue() < fence_values_[frame_index_]) {
         fence_->SetEventOnCompletion(fence_values_[frame_index_], fence_event_);
@@ -164,6 +202,8 @@ ID3D12GraphicsCommandList *Gpu::begin_frame(const float clear[4]) {
 }
 
 void Gpu::end_frame(bool vsync) {
+    if (!swapchain_)
+        return;
     D3D12_RESOURCE_BARRIER b{};
     b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     b.Transition.pResource = targets_[frame_index_].Get();

@@ -13,6 +13,7 @@ std::string core_status();
 
 bool boot(const GamePtr &g, std::string &error);
 bool running();
+bool game_tick(float dt); // call every frame while a game runs; false once it has stopped
 void pause(bool p);
 void stop();
 bool save_state(int slot);
