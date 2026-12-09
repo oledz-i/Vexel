@@ -931,6 +931,9 @@ FSRScreenFilter::~FSRScreenFilter() {
     vk::Device device = screen.state.device;
     device.waitIdle();
 
+    for (auto &img : output_images)
+        img.destroy();
+
     device.destroy(sampler);
 
     device.destroy(pipeline_easu);
@@ -1053,6 +1056,15 @@ void FSRScreenFilter::init() {
     for (auto &img : intermediate_images)
         img.format = vk::Format::eR8G8B8A8Unorm;
 
+    copy_out = !(screen.surface_capabilities.supportedUsageFlags & vk::ImageUsageFlagBits::eStorage)
+        || screen.surface_format.format != vk::Format::eR8G8B8A8Unorm;
+    if (copy_out) {
+        LOG_INFO("FSR: the swapchain isn't a storage image, sharpening into an image that is then blitted");
+        output_images.resize(screen.swapchain_size);
+        for (auto &img : output_images)
+            img.format = vk::Format::eR8G8B8A8Unorm;
+    }
+
     on_resize();
 }
 
@@ -1073,6 +1085,12 @@ void FSRScreenFilter::on_resize() {
         img.width = output_size.width;
         img.height = output_size.height;
         img.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled);
+    }
+    for (auto &img : output_images) {
+        img.destroy();
+        img.width = output_size.width;
+        img.height = output_size.height;
+        img.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferSrc);
     }
 
     // update the descriptor sets (except the first sampler image as it is not fixed)
@@ -1098,7 +1116,7 @@ void FSRScreenFilter::on_resize() {
             .setDescriptorType(vk::DescriptorType::eSampledImage);
         // rcas dst
         descr_images[i * 3 + 2]
-            .setImageView(screen.swapchain_views[i])
+            .setImageView(copy_out ? output_images[i].view : screen.swapchain_views[i])
             .setImageLayout(vk::ImageLayout::eGeneral);
         write_descr[i * 3 + 2]
             .setDstSet(descriptor_sets[i * 2 + 1])
@@ -1126,6 +1144,18 @@ void FSRScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::
         intermediate.width = output_size.width;
         intermediate.height = output_size.height;
         intermediate.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled);
+
+        if (copy_out) {
+            vkutil::Image &out = output_images[screen.swapchain_image_idx];
+            out.destroy();
+            out.width = output_size.width;
+            out.height = output_size.height;
+            out.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferSrc);
+            vk::DescriptorImageInfo out_info{ .imageView = out.view, .imageLayout = vk::ImageLayout::eGeneral };
+            vk::WriteDescriptorSet out_write{};
+            out_write.setDstSet(descriptor_sets[2 * screen.swapchain_image_idx + 1]).setDstBinding(2).setDescriptorType(vk::DescriptorType::eStorageImage).setImageInfo(out_info);
+            screen.state.device.updateDescriptorSets(out_write, {});
+        }
 
         std::array<vk::DescriptorImageInfo, 2> descr_images{};
         descr_images[0].setImageView(intermediate.view).setImageLayout(vk::ImageLayout::eGeneral);
@@ -1189,6 +1219,45 @@ void FSRScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::
 
     // then transition the read texture to sampled // wait for the previous compute shader to be done
     intermediate_images[screen.swapchain_image_idx].transition_to(cmd_buffer, vkutil::ImageLayout::SampledImage);
+
+    if (copy_out) {
+        // sharpen into our own storage image, then blit it into the swapchain (converts rgba/bgra too)
+        vkutil::Image &out = output_images[screen.swapchain_image_idx];
+        out.transition_to_discard(cmd_buffer, vkutil::ImageLayout::StorageImage);
+        cmd_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline_rcas);
+        cmd_buffer.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline_layout_rcas, 0, descriptor_sets[2 * screen.swapchain_image_idx + 1], {});
+        RcasConstant rcas_out{
+            .offset = vk::Extent2D{ 0, 0 },
+            .sharpening = 0.2f
+        };
+        cmd_buffer.pushConstants(pipeline_layout_rcas, vk::ShaderStageFlagBits::eCompute, 0, sizeof(RcasConstant), &rcas_out);
+        cmd_buffer.dispatch(dispatch_x, dispatch_y, 1);
+        out.transition_to(cmd_buffer, vkutil::ImageLayout::TransferSrc);
+
+        const vk::ImageSubresourceLayers layers{ .aspectMask = vk::ImageAspectFlagBits::eColor, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 };
+        vk::ImageBlit blit{};
+        blit.srcSubresource = layers;
+        blit.srcOffsets[1] = vk::Offset3D{ static_cast<int32_t>(output_size.width), static_cast<int32_t>(output_size.height), 1 };
+        blit.dstSubresource = layers;
+        blit.dstOffsets[0] = vk::Offset3D{ static_cast<int32_t>(output_offset.width), static_cast<int32_t>(output_offset.height), 0 };
+        blit.dstOffsets[1] = vk::Offset3D{ static_cast<int32_t>(output_offset.width + output_size.width), static_cast<int32_t>(output_offset.height + output_size.height), 1 };
+        cmd_buffer.blitImage(out.image, vk::ImageLayout::eTransferSrcOptimal, screen.swapchain_images[screen.swapchain_image_idx], vk::ImageLayout::eTransferDstOptimal, blit, vk::Filter::eNearest);
+
+        // leave the swapchain image in the layout the next render pass expects
+        vk::ImageMemoryBarrier to_general{
+            .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .dstAccessMask = vk::AccessFlagBits::eShaderWrite,
+            .oldLayout = vk::ImageLayout::eTransferDstOptimal,
+            .newLayout = vk::ImageLayout::eGeneral,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = screen.swapchain_images[screen.swapchain_image_idx],
+            .subresourceRange = vkutil::color_subresource_range
+        };
+        cmd_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader,
+            vk::DependencyFlags(), {}, {}, to_general);
+        return;
+    }
 
     // also transition the swapchain image to general
     barrier = {

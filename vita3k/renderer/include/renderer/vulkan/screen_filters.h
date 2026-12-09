@@ -210,6 +210,10 @@ class FSRScreenFilter : public ScreenFilter {
 private:
     // dst of the easu shader, src of the rcas shader
     std::vector<vkutil::Image> intermediate_images;
+    // When the swapchain can't be a storage image (Dozen/DXGI on Xbox), rcas writes here and the
+    // result is blitted into the swapchain image
+    std::vector<vkutil::Image> output_images;
+    bool copy_out = false;
 
     vk::ShaderModule easu_shader;
     vk::ShaderModule rcas_shader;

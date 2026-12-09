@@ -1039,10 +1039,17 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         LOG_WARN("Failed to initialize Vulkan overlay renderer, overlays will be disabled");
     }
 
+#ifdef VEXEL_CORE
+    // Xbox (Dozen): FSR writes to its own rgba8 image and blits into the swapchain,
+    // so the swapchain doesn't have to be a storage image
+    support_fsr &= static_cast<bool>(physical_device.getFormatProperties(vk::Format::eR8G8B8A8Unorm).optimalTilingFeatures & vk::FormatFeatureFlagBits::eStorageImage);
+    LOG_INFO("FSR {}", support_fsr ? "available" : "not available (needs float16 shaders), using bilinear");
+#else
     support_fsr &= static_cast<bool>(screen_renderer.surface_capabilities.supportedUsageFlags & vk::ImageUsageFlagBits::eStorage);
     // The FSR storage shaders write rgba8; BGRA8 swapchain views are not format-compatible.
     support_fsr &= screen_renderer.surface_format.format == vk::Format::eR8G8B8A8Unorm;
     support_fsr &= static_cast<bool>(physical_device.getFormatProperties(screen_renderer.surface_format.format).optimalTilingFeatures & vk::FormatFeatureFlagBits::eStorageImage);
+#endif
 
     return init();
 }

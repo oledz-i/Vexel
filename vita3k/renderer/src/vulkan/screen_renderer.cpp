@@ -583,7 +583,11 @@ void ScreenRenderer::set_filter(const std::string_view &filter) {
 
     this->filter.reset();
     if (filter == "FSR") {
+#ifdef VEXEL_CORE
+        if (false) {
+#else
         if (surface_format.format != vk::Format::eR8G8B8A8Unorm) {
+#endif
             // The FSR shaders write to an rgba8 storage image, which must match the swapchain format.
             LOG_WARN("FSR requires an RGBA8 swapchain format, falling back to bilinear filtering.");
             this->filter = std::make_unique<BilinearScreenFilter>(*this);
