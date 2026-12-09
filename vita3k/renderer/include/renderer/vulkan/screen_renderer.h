@@ -21,6 +21,10 @@
 
 #include "screen_filters.h"
 
+#ifdef VEXEL_CORE
+#include "frame_gen.h"
+#endif
+
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -66,6 +70,9 @@ public:
 #endif
 
     std::unique_ptr<ScreenFilter> filter;
+#ifdef VEXEL_CORE
+    std::unique_ptr<FrameGenerator> frame_gen;
+#endif
 
     std::vector<vkutil::Image> vita_surface;
     vma::Allocation vita_surface_staging_alloc;

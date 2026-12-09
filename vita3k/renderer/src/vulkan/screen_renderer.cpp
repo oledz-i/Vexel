@@ -260,6 +260,10 @@ void ScreenRenderer::create_swapchain() {
         if (surface_capabilities.supportedUsageFlags & vk::ImageUsageFlagBits::eStorage)
             // needed for FSR
             surface_usage |= fsr_flags;
+#ifdef VEXEL_CORE
+        // FSR blits into the swapchain and frame generation copies out of it
+        surface_usage |= surface_capabilities.supportedUsageFlags & (vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc);
+#endif
 
         vk::CompositeAlphaFlagBitsKHR comp_alpha = vk::CompositeAlphaFlagBitsKHR::eOpaque;
         if (!(surface_capabilities.supportedCompositeAlpha & comp_alpha))
@@ -329,6 +333,9 @@ void ScreenRenderer::create_swapchain() {
 }
 
 void ScreenRenderer::destroy_swapchain() {
+#ifdef VEXEL_CORE
+    frame_gen.reset();
+#endif
     for (vk::Framebuffer framebuffer : swapchain_framebuffers)
         state.device.destroy(framebuffer);
     swapchain_framebuffers.clear();
@@ -533,6 +540,12 @@ void ScreenRenderer::swap_window() {
 
     // first submit the command buffer
     current_cmd_buffer.endRenderPass();
+#ifdef VEXEL_CORE
+    if (!frame_gen)
+        frame_gen = std::make_unique<FrameGenerator>(*this);
+    frame_gen->capture(current_cmd_buffer, swapchain_images[swapchain_image_idx]);
+    const bool generate = frame_gen->should_generate();
+#endif
     current_cmd_buffer.end();
     vk::SubmitInfo submit_info{};
     std::array<vk::Semaphore, 1> wait_semaphores = { image_acquired_semaphores[current_frame] };
@@ -556,6 +569,18 @@ void ScreenRenderer::swap_window() {
     };
 
     vk::Result result;
+#ifdef VEXEL_CORE
+    if (generate) {
+        // submit the real frame, show the generated in-between frame, then the real one
+        {
+            std::lock_guard<std::mutex> lock(state.queue_mutex);
+            state.general_queue.submit(submit_info, fences[swapchain_image_idx]);
+        }
+        frame_gen->present_generated();
+        std::lock_guard<std::mutex> lock(state.queue_mutex);
+        result = state.general_queue.presentKHR(&present_info);
+    } else
+#endif
     {
         std::lock_guard<std::mutex> lock(state.queue_mutex);
         state.general_queue.submit(submit_info, fences[swapchain_image_idx]);

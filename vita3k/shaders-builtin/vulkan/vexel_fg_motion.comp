@@ -1,0 +1,56 @@
+#version 450
+// Vexel frame generation, pass 1: one motion vector per 16x16 block.
+// Symmetric search: the generated frame sits halfway, so a block at p comes from
+// prev(p - v) and goes to cur(p + v). Lowest difference wins, with a small bias to zero.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D prev_img;
+layout(binding = 1) uniform sampler2D cur_img;
+layout(binding = 2, rg16f) uniform image2D motion_img;
+
+layout(push_constant) uniform Params {
+    ivec2 size;   // frame size in pixels
+    ivec2 blocks; // motion grid size
+} params;
+
+const int BLOCK = 16;
+const int RADIUS = 24;
+const int STEP = 3;
+
+float luma(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+float fetch(sampler2D img, ivec2 p) {
+    p = clamp(p, ivec2(0), params.size - 1);
+    return luma(texelFetch(img, p, 0).rgb);
+}
+
+void main() {
+    ivec2 b = ivec2(gl_GlobalInvocationID.xy);
+    if (b.x >= params.blocks.x || b.y >= params.blocks.y)
+        return;
+    ivec2 origin = b * BLOCK + ivec2(2);
+
+    float best = 1e9;
+    ivec2 best_v = ivec2(0);
+    for (int dy = -RADIUS; dy <= RADIUS; dy += STEP) {
+        for (int dx = -RADIUS; dx <= RADIUS; dx += STEP) {
+            ivec2 v = ivec2(dx, dy) / 2;
+            float sad = 0.0;
+            for (int sy = 0; sy < 4; ++sy) {
+                for (int sx = 0; sx < 4; ++sx) {
+                    ivec2 p = origin + ivec2(sx, sy) * 4;
+                    sad += abs(fetch(prev_img, p - v) - fetch(cur_img, p + v));
+                }
+            }
+            // prefer small motion when it's a tie (flat areas, UI)
+            sad += 0.002 * float(abs(v.x) + abs(v.y));
+            if (sad < best) {
+                best = sad;
+                best_v = v;
+            }
+        }
+    }
+    imageStore(motion_img, b, vec4(vec2(best_v), best, 0.0));
+}

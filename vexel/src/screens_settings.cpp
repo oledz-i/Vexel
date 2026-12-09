@@ -106,11 +106,12 @@ void build_emu_items(std::vector<MenuItem> &items, Settings &s, const std::strin
     auto K = [&](const char *k) { return prefix + k; };
     if (group == 0) { // graphics
         items.push_back(choice(s, "Internal resolution", K("resolution"), {"1x (960x544)", "2x (1920x1088)", "3x (2880x1632)", "4x (3840x2176)"}, 0));
-        items.push_back(choice(s, "Upscaler", K("upscaler"), {"Bilinear", "Nearest", "FSR 1", "FSR 1 + sharpen"}, 2));
+        items.push_back(choice(s, "Upscaler", K("upscaler"), {"Bilinear", "Nearest", "FSR 1", "FSR 1 (sharp)"}, 2));
         items.push_back(slider(s, "FSR sharpness", K("fsr_sharpness"), 0.f, 1.f, 0.1f, 0.5f, true));
         items.push_back(choice(s, "Texture filtering", K("aniso"), {"Off", "2x", "4x", "8x", "16x"}, 2));
         items.push_back(choice(s, "Aspect ratio", K("aspect"), {"Original (Vita)", "Stretch to 16:9", "Integer scale"}, 0));
         items.push_back(toggle(s, "V-Sync", K("vsync"), true));
+        items.push_back(toggle(s, "Frame generation (30 fps games shown at 60)", K("framegen"), true));
         items.push_back(toggle(s, "Frame pacing (smooths hitches)", K("frame_pacing"), true));
         items.push_back(choice(s, "Frame rate", K("fps_cap"), {"Game default", "30 FPS", "60 FPS", "Unlocked"}, 0));
         items.push_back(toggle(s, "Surface sync (fixes some effects)", K("surface_sync"), false));

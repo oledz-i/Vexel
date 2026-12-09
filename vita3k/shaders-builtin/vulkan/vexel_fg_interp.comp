@@ -1,0 +1,47 @@
+#version 450
+// Vexel frame generation, pass 2: build the in-between frame.
+// Each pixel follows the (smoothed) block motion back into the previous frame and
+// forward into the current one. Where the two disagree (things appearing or
+// disappearing), it falls back to the current frame so nothing smears.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D prev_img;
+layout(binding = 1) uniform sampler2D cur_img;
+layout(binding = 2, rg16f) uniform readonly image2D motion_img;
+layout(binding = 3, rgba8) uniform writeonly image2D out_img;
+
+layout(push_constant) uniform Params {
+    ivec2 size;
+    ivec2 blocks;
+} params;
+
+const int BLOCK = 16;
+
+vec2 motion_at(ivec2 b) {
+    b = clamp(b, ivec2(0), params.blocks - 1);
+    return imageLoad(motion_img, b).xy;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y)
+        return;
+
+    // bilinear blend of the 4 nearest block vectors
+    vec2 g = (vec2(p) + 0.5) / float(BLOCK) - 0.5;
+    ivec2 g0 = ivec2(floor(g));
+    vec2 f = fract(g);
+    vec2 v = mix(mix(motion_at(g0), motion_at(g0 + ivec2(1, 0)), f.x),
+        mix(motion_at(g0 + ivec2(0, 1)), motion_at(g0 + ivec2(1, 1)), f.x), f.y);
+
+    vec2 inv = 1.0 / vec2(params.size);
+    vec2 uv = (vec2(p) + 0.5) * inv;
+    vec3 a = textureLod(prev_img, uv - v * inv, 0.0).rgb;
+    vec3 c = textureLod(cur_img, uv + v * inv, 0.0).rgb;
+    vec3 cur_here = textureLod(cur_img, uv, 0.0).rgb;
+
+    float diff = length(a - c);
+    float confidence = clamp(1.0 - (diff - 0.06) * 6.0, 0.0, 1.0);
+    vec3 result = mix(cur_here, 0.5 * (a + c), confidence);
+    imageStore(out_img, p, vec4(result, 1.0));
+}

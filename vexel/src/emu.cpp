@@ -123,10 +123,11 @@ bool boot(const GamePtr &g, std::string &error) {
     static const char *filters[] = {"Bilinear", "Nearest", "FSR", "FSR"};
     opt.filter = filters[std::clamp(geti("emu.upscaler", 2), 0, 3)];
     opt.vsync = getb("emu.vsync", true);
+    opt.frame_generation = getb("emu.framegen", true);
     opt.width = (int)gpu().width();
     opt.height = (int)gpu().height();
 
-    log("Boot %s (%s): resolution x%.0f, filter %s, vsync %d", g->title_id.c_str(), g->title.c_str(), opt.resolution, opt.filter.c_str(), opt.vsync ? 1 : 0);
+    log("Boot %s (%s): resolution x%.0f, filter %s, vsync %d, frame generation %d", g->title_id.c_str(), g->title.c_str(), opt.resolution, opt.filter.c_str(), opt.vsync ? 1 : 0, opt.frame_generation ? 1 : 0);
     audio::set_menu_active(false);
     gpu().release_swapchain();
     if (!vexel_core::boot(opt, error)) {

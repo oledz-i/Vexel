@@ -20,6 +20,7 @@
 #include <packages/sfo.h>
 #include <renderer/frame_host.h>
 #include <renderer/state.h>
+#include <renderer/vulkan/frame_gen.h>
 #include <util/exit_code.h>
 #include <util/fs.h>
 #include <util/log.h>
@@ -227,8 +228,9 @@ bool boot(const BootOptions &options, std::string &error) {
     emuenv.cfg.current_config.resolution_multiplier = options.resolution;
     emuenv.cfg.current_config.screen_filter = options.filter;
     emuenv.cfg.current_config.v_sync = options.vsync;
+    renderer::vulkan::vexel_frame_generation = options.frame_generation;
 
-    LOG_INFO("Vexel: booting {} (resolution x{}, filter {}, vsync {})", options.title_id, options.resolution, options.filter, options.vsync);
+    LOG_INFO("Vexel: booting {} (resolution x{}, filter {}, vsync {}, frame generation {})", options.title_id, options.resolution, options.filter, options.vsync, options.frame_generation);
 
     if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
         LOG_WARN("Vexel: SDL_Init(audio, gamepad) failed: {}", SDL_GetError());
