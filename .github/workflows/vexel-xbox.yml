@@ -49,9 +49,9 @@ jobs:
         shell: pwsh
         run: >
           cmake -G "Visual Studio 17 2022" -A x64
-          -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
-          -DVEXEL_VERSION="$env:VEXEL_VERSION"
-          -DVEXEL_CERT_FILE="$env:RUNNER_TEMP\Vexel.pfx" -DVEXEL_CERT_THUMBPRINT="$env:CERT_THUMB"
+          "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0"
+          "-DVEXEL_VERSION=$env:VEXEL_VERSION"
+          "-DVEXEL_CERT_FILE=$env:RUNNER_TEMP\Vexel.pfx" "-DVEXEL_CERT_THUMBPRINT=$env:CERT_THUMB"
           -S vexel -B build
 
       - name: Build and package
@@ -62,7 +62,7 @@ jobs:
           /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly
           /p:GenerateAppxPackageOnBuild=true /p:AppxPackageSigningEnabled=true
           /p:PackageCertificatePassword=vexel
-          /p:AppxPackageDir="$env:GITHUB_WORKSPACE\out\\"
+          "/p:AppxPackageDir=$env:GITHUB_WORKSPACE\out\\"
 
       - name: Collect package
         shell: pwsh
