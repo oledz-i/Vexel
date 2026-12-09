@@ -1,4 +1,5 @@
 #include "emu.h"
+#include "art.h"
 #include "audio.h"
 #include "fsutil.h"
 #include "gpu.h"
@@ -124,6 +125,29 @@ bool boot(const GamePtr &g, std::string &error) {
     opt.filter = filters[std::clamp(geti("emu.upscaler", 2), 0, 3)];
     opt.vsync = getb("emu.vsync", true);
     opt.frame_generation = getb("emu.framegen", true);
+    // Never a black screen: show the best picture we have until the game draws
+    {
+        library().ensure_livearea(g);
+        std::vector<std::wstring> candidates = {
+            art::hero(g),
+            g->live.background,
+            fsx::join(g->path, L"sce_sys\\pic0.png"),
+            g->live.gate,
+            g->icon(),
+            fsx::join(fsx::install_dir(), L"Assets\\SplashScreen.png"),
+        };
+        for (auto &c : candidates) {
+            std::vector<uint8_t> bytes;
+            if (c.empty() || !fsx::read_file(c, bytes) || bytes.size() < 64)
+                continue;
+            std::wstring local = fsx::join(fsx::local_dir(), L"vexel_splash.img");
+            if (fsx::write_file(local, bytes.data(), bytes.size())) {
+                opt.splash = narrow(local);
+                log("Launch picture: %s", narrow(c).c_str());
+                break;
+            }
+        }
+    }
     opt.width = (int)gpu().width();
     opt.height = (int)gpu().height();
 

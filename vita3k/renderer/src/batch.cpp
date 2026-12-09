@@ -366,9 +366,21 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState 
                     std::lock_guard<std::mutex> guard(display.display_info_mutex);
                     peek = display.next_rendered_frame;
                 }
+#ifdef VEXEL_CORE
+                // Vexel: keep the launch picture up through the first frames, which are
+                // often blank while the game sets up, so the screen never goes black
+                static int frames_with_image = 0;
+                if (!peek.base)
+                    frames_with_image = 0;
+                else if (++frames_with_image > 45) {
+                    frames_with_image = 0;
+                    state.overlay_manager->remove<overlay::shader_precompile_progress>();
+                }
+#else
                 if (peek.base) {
                     state.overlay_manager->remove<overlay::shader_precompile_progress>();
                 }
+#endif
             }
         }
 

@@ -106,6 +106,10 @@ bool ensure_current_user(EmuEnvState &emuenv);
 bool switch_emulator_path(EmuEnvState &emuenv, const fs::path &vita_fs_path);
 bool setup_game_launch(EmuEnvState &emuenv, const std::string &app_path, bool update_last_time_used = true);
 void prepare_game_launch_overlay(EmuEnvState &emuenv);
+#ifdef VEXEL_CORE
+// Picture the Vexel app wants shown while a game starts (empty = the game's own pic0/icon0)
+extern std::string vexel_launch_splash;
+#endif
 bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics);
 void abort_game_launch(EmuEnvState &emuenv);
 void request_in_process_launch(EmuEnvState &emuenv, AppLaunchRequest request);

@@ -200,8 +200,20 @@ void draw_livearea(ImDrawList *dl, float dt, const GamePtr &g, bool focused, flo
             dl->AddRect(ImVec2(ga.x - ui::S(12), ga.y - ui::S(12)), ImVec2(gb.x + ui::S(12), gb.y + ui::S(12)), ui::alpha(ui::kCyan, gf * (0.5f + 0.5f * pulse) * alpha_), ui::S(20), ui::S(5));
         }
     }
-    if (z > 0.f)
-        dl->AddRectFilled(za, zb, ui::alpha(IM_COL32(0, 0, 0, 255), z * z));
+    if (z > 0.f) {
+        // Zoom into the game's picture (never to black): this frame stays on screen while it starts
+        TexturePtr pic = bg ? bg : (gate ? gate : ui::image(g->icon(), 256));
+        float k = z * z;
+        dl->AddRectFilled(za, zb, ui::alpha(IM_COL32(5, 7, 16, 255), k));
+        if (pic)
+            ui::cover_image(dl, pic, za, zb, 0.f, ui::alpha(IM_COL32_WHITE, k));
+        if (z > 0.6f) {
+            float t = (z - 0.6f) / 0.4f;
+            ImVec2 sz2 = ui::screen();
+            dl->AddRectFilledMultiColor(ImVec2(0, sz2.y * 0.7f), sz2, IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0), ui::alpha(IM_COL32(0, 0, 0, 200), t), ui::alpha(IM_COL32(0, 0, 0, 200), t));
+            ui::text_shadow(dl, 34, ImVec2(ui::S(80), sz2.y - ui::S(150)), ui::alpha(ui::kText, t), "Starting " + g->title + "...");
+        }
+    }
 
     // Title strip
     ImVec2 ta = P(60, 470), tb = P(900, 544);

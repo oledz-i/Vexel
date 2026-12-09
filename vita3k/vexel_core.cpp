@@ -229,6 +229,7 @@ bool boot(const BootOptions &options, std::string &error) {
     emuenv.cfg.current_config.screen_filter = options.filter;
     emuenv.cfg.current_config.v_sync = options.vsync;
     renderer::vulkan::vexel_frame_generation = options.frame_generation;
+    app::vexel_launch_splash = options.splash;
 
     LOG_INFO("Vexel: booting {} (resolution x{}, filter {}, vsync {}, frame generation {})", options.title_id, options.resolution, options.filter, options.vsync, options.frame_generation);
 

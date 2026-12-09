@@ -262,6 +262,10 @@ bool setup_game_launch(EmuEnvState &emuenv, const std::string &app_path, const b
     return true;
 }
 
+#ifdef VEXEL_CORE
+std::string vexel_launch_splash;
+#endif
+
 void prepare_game_launch_overlay(EmuEnvState &emuenv) {
     if (!emuenv.renderer)
         return;
@@ -274,8 +278,21 @@ void prepare_game_launch_overlay(EmuEnvState &emuenv) {
     renderer.precompile_requested = false;
 
     const auto bg_path = emuenv.vita_fs_path / "ux0/app" / emuenv.io.app_path / "sce_sys/pic0.png";
+#ifdef VEXEL_CORE
+    // Vexel: always show a picture while the game starts (art chosen by the app, then the
+    // game's own pic0/icon0), never a black screen
+    const auto icon_path = emuenv.vita_fs_path / "ux0/app" / emuenv.io.app_path / "sce_sys/icon0.png";
+    if (!vexel_launch_splash.empty() && fs::exists(fs_utils::utf8_to_path(vexel_launch_splash)))
+        renderer.precompile_bg_path = vexel_launch_splash;
+    else if (fs::exists(bg_path))
+        renderer.precompile_bg_path = fs_utils::path_to_utf8(bg_path);
+    else if (fs::exists(icon_path))
+        renderer.precompile_bg_path = fs_utils::path_to_utf8(icon_path);
+    LOG_INFO("Vexel: launch picture {}", renderer.precompile_bg_path.empty() ? "none" : renderer.precompile_bg_path);
+#else
     if (fs::exists(bg_path))
         renderer.precompile_bg_path = fs_utils::path_to_utf8(bg_path);
+#endif
 
     if (renderer::get_shaders_cache_hashs(renderer) && emuenv.cfg.shader_cache) {
         renderer.precompile_queue = renderer.shaders_cache_hashs;
