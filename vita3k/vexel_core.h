@@ -11,7 +11,7 @@
 namespace vexel_core {
 
 struct InitInfo {
-    std::filesystem::path root;          // Vexel data folder (vita fs, config, cache, logs live under it)
+    std::filesystem::path root; // Vexel data folder (vita fs, config, cache, logs live under it)
     std::filesystem::path static_assets; // read-only app folder (shaders, data)
 };
 

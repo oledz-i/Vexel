@@ -13,8 +13,9 @@
 #include <packages/functions.h>
 #include <packages/license.h>
 #include <packages/pkg.h>
-#include <util/fs.h>
+#include <packages/sfo.h>
 #include <util/exit_code.h>
+#include <util/fs.h>
 #include <util/log.h>
 
 #include <memory>

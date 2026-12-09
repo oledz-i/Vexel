@@ -9,6 +9,11 @@
 #include <windows.h>
 #include <fileapifromapp.h>
 
+#include <fcntl.h>
+#include <io.h>
+#include <stdio.h>
+#include <wchar.h>
+
 extern "C" {
 
 static HANDLE WINAPI vx_CreateFileW(LPCWSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition, DWORD flags, HANDLE templ) {
@@ -64,6 +69,65 @@ static HANDLE WINAPI vx_FindFirstFileW(LPCWSTR name, LPWIN32_FIND_DATAW data) {
     return FindFirstFileExFromAppW(name, FindExInfoStandard, data, FindExSearchNameMatch, nullptr, 0);
 }
 
+// fopen family: open through CreateFileFromAppW, then wrap the handle in a FILE*
+static FILE *vx_open_stream(const wchar_t *path, const wchar_t *mode) {
+    if (!path || !mode)
+        return nullptr;
+    bool plus = wcschr(mode, L'+') != nullptr;
+    bool binary = wcschr(mode, L'b') != nullptr;
+    DWORD access = 0, disposition = 0;
+    int oflag = binary ? _O_BINARY : _O_TEXT;
+    switch (mode[0]) {
+    case L'r':
+        access = GENERIC_READ | (plus ? GENERIC_WRITE : 0);
+        disposition = OPEN_EXISTING;
+        oflag |= plus ? _O_RDWR : _O_RDONLY;
+        break;
+    case L'w':
+        access = GENERIC_WRITE | (plus ? GENERIC_READ : 0);
+        disposition = CREATE_ALWAYS;
+        oflag |= plus ? _O_RDWR : _O_WRONLY;
+        break;
+    case L'a':
+        access = FILE_APPEND_DATA | (plus ? GENERIC_READ : 0);
+        disposition = OPEN_ALWAYS;
+        oflag |= (plus ? _O_RDWR : _O_WRONLY) | _O_APPEND;
+        break;
+    default:
+        errno = EINVAL;
+        return nullptr;
+    }
+    HANDLE h = CreateFileFromAppW(path, access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        errno = ENOENT;
+        return nullptr;
+    }
+    int fd = _open_osfhandle((intptr_t)h, oflag);
+    if (fd < 0) {
+        CloseHandle(h);
+        return nullptr;
+    }
+    FILE *f = _wfdopen(fd, mode);
+    if (!f)
+        _close(fd);
+    return f;
+}
+
+static FILE *__cdecl vx_wfopen(const wchar_t *path, const wchar_t *mode) { return vx_open_stream(path, mode); }
+static FILE *__cdecl vx_wfsopen(const wchar_t *path, const wchar_t *mode, int) { return vx_open_stream(path, mode); }
+static FILE *__cdecl vx_fopen(const char *path, const char *mode) {
+    wchar_t wp[MAX_PATH * 4], wm[16];
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wp, MAX_PATH * 4) || !MultiByteToWideChar(CP_UTF8, 0, mode, -1, wm, 16))
+        return nullptr;
+    return vx_open_stream(wp, wm);
+}
+static errno_t __cdecl vx_wfopen_s(FILE **out, const wchar_t *path, const wchar_t *mode) {
+    if (!out)
+        return EINVAL;
+    *out = vx_open_stream(path, mode);
+    return *out ? 0 : ENOENT;
+}
+
 // The core's import table entries. Defining them here makes the linker use these
 // instead of the ones in kernel32.lib.
 void *__imp_CreateFileW = (void *)&vx_CreateFileW;
@@ -79,6 +143,10 @@ void *__imp_GetFileAttributesExW = (void *)&vx_GetFileAttributesExW;
 void *__imp_SetFileAttributesW = (void *)&vx_SetFileAttributesW;
 void *__imp_FindFirstFileExW = (void *)&vx_FindFirstFileExW;
 void *__imp_FindFirstFileW = (void *)&vx_FindFirstFileW;
+void *__imp__wfopen = (void *)&vx_wfopen;
+void *__imp__wfsopen = (void *)&vx_wfsopen;
+void *__imp_fopen = (void *)&vx_fopen;
+void *__imp__wfopen_s = (void *)&vx_wfopen_s;
 
 } // extern "C"
 

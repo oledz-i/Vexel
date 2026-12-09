@@ -77,6 +77,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force core-libs | Out-Null
           Get-ChildItem build/ci-windows-msvc -Recurse -Filter *.lib | Where-Object { $_.FullName -notmatch 'CMakeFiles' } | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force }
+          # Prebuilt FFmpeg for Windows x64 lives in the submodule
+          Get-ChildItem external/ffmpeg -Recurse -Filter *.lib -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'win' -and $_.FullName -notmatch 'arm|x86[\\/]' } | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force }
           foreach ($d in @("$env:VCPKG_ROOT\installed\x64-windows-static-md\lib", "vcpkg_installed\x64-windows-static-md\lib", "build\ci-windows-msvc\vcpkg_installed\x64-windows-static-md\lib")) {
             if (Test-Path $d) { Get-ChildItem $d -Filter *.lib | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force } }
           }
