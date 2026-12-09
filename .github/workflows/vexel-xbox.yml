@@ -184,6 +184,22 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force upload | Out-Null
           Get-ChildItem out -Recurse -Include *.msix,*.appx,*.cer | Where-Object { $_.Name -notmatch 'VCLibs\.(ARM|ARM64|x86)\.' } | ForEach-Object { Copy-Item $_.FullName upload\ }
+          # Sanity check: everything a game boot needs is inside the package
+          $pkg = Get-ChildItem upload -Filter Vexel*.msix | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+          $names = $zip.Entries | ForEach-Object { $_.FullName }
+          $zip.Dispose()
+          Write-Host "$($names.Count) files in $($pkg.Name)"
+          $names | Where-Object { $_ -notmatch '/' } | ForEach-Object { Write-Host "  $_" }
+          foreach ($need in @('Vexel.exe', 'vulkan_dzn.dll', 'SDL3.dll', 'dxil.dll', 'd3dcompiler_47.dll')) {
+            if ($names -notcontains $need) { Write-Host "::error::$need is missing from the package"; exit 1 }
+          }
+          foreach ($dir in @('data/', 'shaders-builtin/', 'Assets/')) {
+            $n = ($names | Where-Object { $_.StartsWith($dir) }).Count
+            Write-Host "  $dir $n files"
+            if ($n -eq 0) { Write-Host "::error::$dir is missing from the package"; exit 1 }
+          }
 
       - uses: actions/upload-artifact@v4
         if: steps.core.outputs.cache-matched-key != ''
