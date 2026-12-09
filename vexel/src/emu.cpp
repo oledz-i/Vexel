@@ -154,7 +154,15 @@ bool boot(const GamePtr &g, std::string &error) {
     log("Boot %s (%s): resolution x%.0f, filter %s, vsync %d, frame generation %d", g->title_id.c_str(), g->title.c_str(), opt.resolution, opt.filter.c_str(), opt.vsync ? 1 : 0, opt.frame_generation ? 1 : 0);
     audio::set_menu_active(false);
     gpu().release_swapchain();
-    if (!vexel_core::boot(opt, error)) {
+    Sleep(120); // let DXGI let go of the window before Dozen makes its swapchain on it
+    bool ok = vexel_core::boot(opt, error);
+    if (!ok && error.find("Vulkan renderer") != std::string::npos) {
+        log("Boot %s: renderer didn't start (%s), retrying once", g->title_id.c_str(), error.c_str());
+        Sleep(600);
+        error.clear();
+        ok = vexel_core::boot(opt, error);
+    }
+    if (!ok) {
         log("Boot %s failed: %s", g->title_id.c_str(), error.c_str());
         gpu().restore_swapchain();
         audio::set_menu_active(true);
