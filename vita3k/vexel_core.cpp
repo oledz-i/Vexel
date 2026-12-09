@@ -14,6 +14,8 @@
 #include <emuenv/state.h>
 #include <io/state.h>
 #include <modules/module_parent.h>
+#include <overlay/display_manager.h>
+#include <overlay/shader_precompile_progress.h>
 #include <packages/functions.h>
 #include <packages/license.h>
 #include <packages/pkg.h>
@@ -251,6 +253,25 @@ bool boot(const BootOptions &options, std::string &error) {
         g_session->stop(app::AppSessionStopReason::LaunchFailure);
         g_session.reset();
         return false;
+    }
+    // Put the launch picture on the new Vulkan swapchain right away, so loading the
+    // game's modules (which can take a few seconds) never shows a black screen
+    if (emuenv.renderer && emuenv.overlay_manager && !options.splash.empty()) {
+        try {
+            auto pic = emuenv.overlay_manager->create<overlay::shader_precompile_progress>();
+            auto bg = std::make_unique<overlay::image_info>(options.splash);
+            if (pic && bg->get_data()) {
+                pic->set_background_image(std::move(bg));
+                pic->set_background_only();
+                for (int i = 0; i < 3; ++i) {
+                    emuenv.renderer->render_frame(emuenv.display, emuenv.gxm, emuenv.mem);
+                    emuenv.renderer->swap_window();
+                }
+                LOG_INFO("Vexel: launch picture shown");
+            }
+        } catch (const std::exception &e) {
+            LOG_WARN("Vexel: launch picture failed: {}", e.what());
+        }
     }
     if (!g_session->initialize_runtime()) {
         error = "The game's runtime didn't start. Check vita3k.log.";
