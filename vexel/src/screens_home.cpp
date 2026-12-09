@@ -62,7 +62,7 @@ void draw_bubble(ImDrawList *dl, const GamePtr &g, ImVec2 c, float r, float focu
         dl->AddCircleFilled(c, r, ui::alpha(IM_COL32(0, 0, 0, 140), alpha_), 64);
         float p = std::clamp(g->progress, 0.f, 1.f);
         dl->PathArcTo(c, r - ui::S(10), -1.5708f, -1.5708f + 6.2832f * std::max(0.03f, p), 64);
-        dl->PathStroke(ui::alpha(ui::kMint, alpha_), 0, ui::S(8));
+        dl->PathStroke(ui::alpha(ui::kMint, alpha_), ui::S(8));
         ui::text_centered(dl, 24, c, ui::alpha(ui::kText, alpha_), std::to_string((int)(p * 100)) + "%");
     } else if (g->state == GameState::NeedsDecrypt) {
         ImVec2 b(c.x + r * 0.72f, c.y + r * 0.72f);

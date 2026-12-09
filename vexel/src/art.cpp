@@ -73,7 +73,7 @@ static HttpClient &client() {
 
 static bool http_get(const std::string &url, std::vector<uint8_t> &out, const std::vector<std::pair<std::wstring, std::wstring>> &headers = {}) {
     try {
-        HttpRequestMessage req(HttpMethod::Get(), Windows::Foundation::Uri(widen(url)));
+        HttpRequestMessage req(HttpMethod::Get(), winrt::Windows::Foundation::Uri(widen(url)));
         for (auto &[k, v] : headers)
             req.Headers().TryAppendWithoutValidation(k, v);
         auto resp = client().SendRequestAsync(req).get();
@@ -89,7 +89,7 @@ static bool http_get(const std::string &url, std::vector<uint8_t> &out, const st
 
 static bool http_post(const std::string &url, const std::string &body, std::vector<uint8_t> &out, const std::vector<std::pair<std::wstring, std::wstring>> &headers = {}) {
     try {
-        HttpRequestMessage req(HttpMethod::Post(), Windows::Foundation::Uri(widen(url)));
+        HttpRequestMessage req(HttpMethod::Post(), winrt::Windows::Foundation::Uri(widen(url)));
         for (auto &[k, v] : headers)
             req.Headers().TryAppendWithoutValidation(k, v);
         req.Content(HttpStringContent(widen(body)));

@@ -144,7 +144,7 @@ void draw_livearea(ImDrawList *dl, float dt, const GamePtr &g, bool focused, flo
                 dl->AddCircleFilled(ImVec2(c.x + k * s * 0.6f, c.y + k * s * 0.7f), ui::S(5), ic);
             }
         } else {
-            dl->AddRect(ImVec2(c.x - s * 1.2f, c.y - s), ImVec2(c.x + s * 1.2f, c.y + s), ic, ui::S(3), 0, ui::S(3));
+            dl->AddRect(ImVec2(c.x - s * 1.2f, c.y - s), ImVec2(c.x + s * 1.2f, c.y + s), ic, ui::S(3), ui::S(3));
             dl->AddTriangleFilled(ImVec2(c.x - s, c.y + s * 0.8f), ImVec2(c.x - s * 0.2f, c.y - s * 0.1f), ImVec2(c.x + s * 0.4f, c.y + s * 0.8f), ic);
         }
         if (on)
@@ -197,7 +197,7 @@ void draw_livearea(ImDrawList *dl, float dt, const GamePtr &g, bool focused, flo
         ui::text_centered(dl, 15 * K / ui::scale(), ImVec2((sa.x + sb.x) / 2, (sa.y + sb.y) / 2), white, "Start");
         if (gf > 0.01f) {
             float pulse = 0.5f + 0.5f * (float)std::sin(ui::now() * 3.5);
-            dl->AddRect(ImVec2(ga.x - ui::S(12), ga.y - ui::S(12)), ImVec2(gb.x + ui::S(12), gb.y + ui::S(12)), ui::alpha(ui::kCyan, gf * (0.5f + 0.5f * pulse) * alpha_), ui::S(20), 0, ui::S(5));
+            dl->AddRect(ImVec2(ga.x - ui::S(12), ga.y - ui::S(12)), ImVec2(gb.x + ui::S(12), gb.y + ui::S(12)), ui::alpha(ui::kCyan, gf * (0.5f + 0.5f * pulse) * alpha_), ui::S(20), ui::S(5));
         }
     }
     if (z > 0.f)
@@ -285,7 +285,7 @@ void draw_livearea(ImDrawList *dl, float dt, const GamePtr &g, bool focused, flo
         float p = std::min(1.f, hold_b / 0.6f);
         ImVec2 c(gb.x + ui::S(40), ga.y);
         dl->PathArcTo(c, ui::S(18), -1.5708f, -1.5708f + 6.2832f * p, 32);
-        dl->PathStroke(ui::kPink, 0, ui::S(5));
+        dl->PathStroke(ui::kPink, ui::S(5));
     }
     draw_hints(dl, {{"A", focus_row == 0 ? "Start" : "Select"}, {"Y", "Info"}, {"X", "Game settings"}, {"B", "Home"}, {"Hold B", "Close"}});
 }

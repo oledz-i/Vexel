@@ -16,7 +16,6 @@ using namespace winrt::Windows::ApplicationModel::Core;
 using namespace winrt::Windows::ApplicationModel::Activation;
 using namespace winrt::Windows::UI::Core;
 using namespace winrt::Windows::UI::ViewManagement;
-using winrt::Windows::Foundation::IInspectable;
 
 namespace {
 

@@ -212,7 +212,7 @@ void draw_themes(ImDrawList *dl, float dt, bool focused, float alpha_) {
             tag = t.bgm.empty() ? "Vita theme" : "Vita theme  +  music";
             is_active = active == t.id;
         }
-        dl->AddRect(a, b, ui::alpha(IM_COL32(255, 255, 255, 40), alpha_), ui::S(18), 0, ui::S(2));
+        dl->AddRect(a, b, ui::alpha(IM_COL32(255, 255, 255, 40), alpha_), ui::S(18), ui::S(2));
         if (sel)
             ui::focus_ring(dl, a, b, ui::S(18), 1.f);
         ui::text(dl, 24, ImVec2(a.x + ui::S(4), b.y + ui::S(10)), ui::alpha(ui::kText, alpha_), ui::ellipsize(24, name, cw - ui::S(160)));

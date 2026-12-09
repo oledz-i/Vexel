@@ -302,8 +302,8 @@ void focus_ring(ImDrawList *dl, ImVec2 a, ImVec2 b, float rounding, float t) {
         return;
     float pulse = 0.65f + 0.35f * (0.5f + 0.5f * (float)std::sin(now() * 4.0));
     float grow = S(4) * t;
-    dl->AddRect(ImVec2(a.x - grow, a.y - grow), ImVec2(b.x + grow, b.y + grow), alpha(kCyan, t), rounding + grow, 0, S(4));
-    dl->AddRect(ImVec2(a.x - grow - S(6), a.y - grow - S(6)), ImVec2(b.x + grow + S(6), b.y + grow + S(6)), alpha(kCyan, 0.25f * t * pulse), rounding + grow + S(6), 0, S(4));
+    dl->AddRect(ImVec2(a.x - grow, a.y - grow), ImVec2(b.x + grow, b.y + grow), alpha(kCyan, t), rounding + grow, S(4));
+    dl->AddRect(ImVec2(a.x - grow - S(6), a.y - grow - S(6)), ImVec2(b.x + grow + S(6), b.y + grow + S(6)), alpha(kCyan, 0.25f * t * pulse), rounding + grow + S(6), S(4));
 }
 
 void pill(ImDrawList *dl, ImVec2 pos, float size, const std::string &s, ImU32 bg, ImU32 fg) {

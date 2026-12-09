@@ -232,8 +232,8 @@ static void icon(ImDrawList *dl, int kind, ImVec2 c, float s, ImU32 col) {
         dl->PathLineTo(ImVec2(c.x - s, c.y - s * 0.05f));
         dl->PathLineTo(ImVec2(c.x, c.y - s * 0.9f));
         dl->PathLineTo(ImVec2(c.x + s, c.y - s * 0.05f));
-        dl->PathStroke(col, 0, t);
-        dl->AddRect(ImVec2(c.x - s * 0.7f, c.y - s * 0.25f), ImVec2(c.x + s * 0.7f, c.y + s * 0.8f), col, 0, 0, t);
+        dl->PathStroke(col, t);
+        dl->AddRect(ImVec2(c.x - s * 0.7f, c.y - s * 0.25f), ImVec2(c.x + s * 0.7f, c.y + s * 0.8f), col, 0, t);
         break;
     }
     case 1: { // library grid
@@ -241,7 +241,7 @@ static void icon(ImDrawList *dl, int kind, ImVec2 c, float s, ImU32 col) {
         for (int y = 0; y < 2; ++y)
             for (int x = 0; x < 2; ++x) {
                 ImVec2 a(c.x - s * 0.8f + x * (s * 0.8f + g), c.y - s * 0.8f + y * (s * 0.8f + g));
-                dl->AddRect(a, ImVec2(a.x + s * 0.72f, a.y + s * 0.72f), col, ui::S(3), 0, t);
+                dl->AddRect(a, ImVec2(a.x + s * 0.72f, a.y + s * 0.72f), col, ui::S(3), t);
             }
         break;
     }
@@ -415,7 +415,7 @@ static void draw_text_input(ImDrawList *dl) {
     ui::text(dl, 28, ImVec2(a.x + ui::S(36), a.y + ui::S(28)), ui::kText, text_input::title());
     ImVec2 fa(a.x + ui::S(36), a.y + ui::S(86)), fb(b.x - ui::S(36), a.y + ui::S(150));
     dl->AddRectFilled(fa, fb, IM_COL32(8, 12, 28, 255), ui::S(12));
-    dl->AddRect(fa, fb, ui::kCyan, ui::S(12), 0, ui::S(2));
+    dl->AddRect(fa, fb, ui::kCyan, ui::S(12), ui::S(2));
     std::string t = text_input::text();
     bool caret = std::fmod(ui::now(), 1.0) < 0.5;
     std::string shown = t.size() > 60 ? "..." + t.substr(t.size() - 60) : t;

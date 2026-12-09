@@ -95,7 +95,7 @@ static void panel(ImDrawList *dl, ImVec2 a, ImVec2 b, float t) {
     dl->AddRectFilled(ImVec2(0, 0), sz, IM_COL32(0, 0, 0, (int)(150 * t)));
     float lift = (1 - t) * ui::S(30);
     dl->AddRectFilled(ImVec2(a.x, a.y + lift), ImVec2(b.x, b.y + lift), ui::alpha(IM_COL32(14, 18, 40, 250), t), ui::S(28));
-    dl->AddRect(ImVec2(a.x, a.y + lift), ImVec2(b.x, b.y + lift), ui::alpha(IM_COL32(255, 255, 255, 30), t), ui::S(28), 0, ui::S(2));
+    dl->AddRect(ImVec2(a.x, a.y + lift), ImVec2(b.x, b.y + lift), ui::alpha(IM_COL32(255, 255, 255, 30), t), ui::S(28), ui::S(2));
 }
 
 static void draw_options(ImDrawList *dl, GamePtr g, float t) {
