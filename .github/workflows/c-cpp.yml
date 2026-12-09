@@ -4,9 +4,13 @@ on:
   push:
     paths-ignore:
       - '**.md'
+      - 'vexel/**'
+      - '.github/workflows/vexel-*.yml'
   pull_request:
     paths-ignore:
       - '**.md'
+      - 'vexel/**'
+      - '.github/workflows/vexel-*.yml'
 
 env:
   BUILD_CONFIG: Release

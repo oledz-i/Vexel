@@ -51,6 +51,7 @@ if(((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND ARCHITECTURE STREQUAL "x86
 endif()
 
 option(FORCE_BUILD_OPENSSL_MAC OFF)
+option(VEXEL_CORE "Build the Vita3K core as a static library for the Vexel Xbox app (no Qt)" OFF)
 
 if("${CMAKE_CXX_COMPILER_LAUNCHER}" STREQUAL "")
 	find_program(CCACHE_PROGRAM ccache)

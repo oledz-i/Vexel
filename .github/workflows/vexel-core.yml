@@ -1,0 +1,63 @@
+name: Vexel core (Vita3K for Xbox)
+
+# Builds the Vita3K emulation core as a static library without Qt, the way the
+# Vexel Xbox app will link it. Runs when the core or its dependencies change.
+on:
+  push:
+    paths:
+      - 'vita3k/**'
+      - 'external/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'vcpkg.json'
+      - '.github/workflows/vexel-core.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: vexel-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Build core (x64)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: C:\vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: C:\vcpkg-binary-cache
+      SCCACHE_GHA_ENABLED: "true"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out submodules
+        run: git submodule update --init --recursive --depth 1 --jobs 8
+
+      - name: Restore vcpkg cache
+        uses: actions/cache@v4
+        with:
+          path: C:\vcpkg-binary-cache
+          key: vexel-core-vcpkg-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: vexel-core-vcpkg-${{ hashFiles('vcpkg.json') }}-
+
+      - name: Dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          .\.ci\setup-windows-msvc.ps1 -VcpkgTriplet 'x64-windows-static-md'
+
+      - uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x86_64
+
+      - uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          disable_annotations: true
+
+      - name: Configure
+        shell: bash
+        run: cmake --preset ci-windows-msvc -DVEXEL_CORE=ON -DUSE_DISCORD_RICH_PRESENCE=OFF
+
+      - name: Build
+        shell: bash
+        run: cmake --build build/ci-windows-msvc --config Release --target vita3k
