@@ -79,7 +79,30 @@ if(EXISTS "${VEXEL_D3DCOMPILER}")
     message(STATUS "Packaging ${VEXEL_D3DCOMPILER}")
 endif()
 
-add_executable(Vexel WIN32 ${VEXEL_SOURCES} ${VEXEL_ASSETS} ${VEXEL_EXTRA_CONTENT} Package.appxmanifest)
+# The core's own static files (built-in shaders, data) ship inside the package
+set(VEXEL_CORE_CONTENT "")
+if(VEXEL_WITH_CORE)
+    foreach(pair "${CMAKE_CURRENT_SOURCE_DIR}/../data|data" "${CMAKE_CURRENT_SOURCE_DIR}/../vita3k/shaders-builtin|shaders-builtin")
+        string(REPLACE "|" ";" parts "${pair}")
+        list(GET parts 0 src_root)
+        list(GET parts 1 dst_root)
+        file(GLOB_RECURSE files "${src_root}/*")
+        foreach(f ${files})
+            file(RELATIVE_PATH rel "${src_root}" "${f}")
+            get_filename_component(rel_dir "${rel}" DIRECTORY)
+            if(rel_dir)
+                set(loc "${dst_root}/${rel_dir}")
+            else()
+                set(loc "${dst_root}")
+            endif()
+            string(REPLACE "/" "\\" loc "${loc}")
+            set_source_files_properties("${f}" PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "${loc}" HEADER_FILE_ONLY TRUE)
+            list(APPEND VEXEL_CORE_CONTENT "${f}")
+        endforeach()
+    endforeach()
+endif()
+
+add_executable(Vexel WIN32 ${VEXEL_SOURCES} ${VEXEL_ASSETS} ${VEXEL_EXTRA_CONTENT} ${VEXEL_CORE_CONTENT} Package.appxmanifest)
 target_include_directories(Vexel PRIVATE src)
 target_link_libraries(Vexel PRIVATE vexel_imgui vexel_atrac9 vexel_pugixml vexel_miniz
     WindowsApp.lib d3d12.lib dxgi.lib d3dcompiler.lib xaudio2.lib
@@ -104,8 +127,12 @@ if(VEXEL_WITH_CORE)
     message(STATUS "Vexel: linking ${VEXEL_CORE_LIB_COUNT} core libraries from ${VEXEL_CORE_LIB_DIR}")
     target_include_directories(Vexel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../vita3k)
     target_compile_definitions(Vexel PRIVATE VEXEL_WITH_CORE=1)
+    # delayimp.lib is in the desktop VC lib folder, not the Store one
+    get_filename_component(VEXEL_VC_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    get_filename_component(VEXEL_DELAYIMP "${VEXEL_VC_BIN}/../../../lib/x64/delayimp.lib" ABSOLUTE)
+    message(STATUS "Vexel: delayimp at ${VEXEL_DELAYIMP}")
     target_link_libraries(Vexel PRIVATE ${VEXEL_CORE_LIBS}
-        delayimp.lib kernel32.lib user32.lib gdi32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib
+        "${VEXEL_DELAYIMP}" kernel32.lib user32.lib gdi32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib
         setupapi.lib winmm.lib imm32.lib version.lib cfgmgr32.lib hid.lib ws2_32.lib crypt32.lib
         bcrypt.lib secur32.lib ncrypt.lib iphlpapi.lib dwmapi.lib uxtheme.lib shlwapi.lib userenv.lib
         normaliz.lib wldap32.lib mfuuid.lib strmiids.lib opengl32.lib avrt.lib pdh.lib ntdll.lib
