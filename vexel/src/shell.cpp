@@ -407,20 +407,9 @@ void draw_boot(ImDrawList *dl, float) {
 // ---------------------------------------------------------------------------
 // Frame
 // ---------------------------------------------------------------------------
-static void draw_text_input(ImDrawList *dl) {
-    ImVec2 sz = ui::screen();
-    dl->AddRectFilled(ImVec2(0, 0), sz, IM_COL32(0, 0, 0, 170));
-    ImVec2 a(sz.x / 2 - ui::S(560), sz.y * 0.3f), b(sz.x / 2 + ui::S(560), sz.y * 0.3f + ui::S(220));
-    dl->AddRectFilled(a, b, ui::kPanel, ui::S(22));
-    ui::text(dl, 28, ImVec2(a.x + ui::S(36), a.y + ui::S(28)), ui::kText, text_input::title());
-    ImVec2 fa(a.x + ui::S(36), a.y + ui::S(86)), fb(b.x - ui::S(36), a.y + ui::S(150));
-    dl->AddRectFilled(fa, fb, IM_COL32(8, 12, 28, 255), ui::S(12));
-    dl->AddRect(fa, fb, ui::kCyan, ui::S(12), ui::S(2));
-    std::string t = text_input::text();
-    bool caret = std::fmod(ui::now(), 1.0) < 0.5;
-    std::string shown = t.size() > 60 ? "..." + t.substr(t.size() - 60) : t;
-    ui::text(dl, 26, ImVec2(fa.x + ui::S(16), fa.y + ui::S(16)), ui::kText, shown + (caret ? "|" : ""));
-    ui::text(dl, 20, ImVec2(a.x + ui::S(36), b.y - ui::S(50)), ui::kMuted, "Type with the on-screen or a USB keyboard.  A / Enter: done   B / Esc: cancel   X: delete");
+// Text entry: keys are handled first each frame (so nothing behind the box reacts),
+// the box itself is drawn last, on top of everything.
+static void text_input_keys() {
     if (pressed(A) || pressed(Menu)) {
         text_input::finish(true);
         audio::play_sfx(Sfx::Select);
@@ -431,6 +420,22 @@ static void draw_text_input(ImDrawList *dl) {
         text_input::backspace();
     }
     consume();
+}
+
+static void draw_text_input(ImDrawList *dl) {
+    ImVec2 sz = ui::screen();
+    dl->AddRectFilled(ImVec2(0, 0), sz, IM_COL32(0, 0, 0, 170));
+    ImVec2 a(sz.x / 2 - ui::S(560), sz.y * 0.3f), b(sz.x / 2 + ui::S(560), sz.y * 0.3f + ui::S(220));
+    dl->AddRectFilled(a, b, ui::kPanel, ui::S(22));
+    ui::text(dl, 28, ImVec2(a.x + ui::S(36), a.y + ui::S(28)), ui::kText, ui::ellipsize(28, text_input::title(), b.x - a.x - ui::S(72)));
+    ImVec2 fa(a.x + ui::S(36), a.y + ui::S(86)), fb(b.x - ui::S(36), a.y + ui::S(150));
+    dl->AddRectFilled(fa, fb, IM_COL32(8, 12, 28, 255), ui::S(12));
+    dl->AddRect(fa, fb, ui::kCyan, ui::S(12), ui::S(2));
+    std::string t = text_input::text();
+    bool caret = std::fmod(ui::now(), 1.0) < 0.5;
+    std::string shown = t.size() > 60 ? "..." + t.substr(t.size() - 60) : t;
+    ui::text(dl, 26, ImVec2(fa.x + ui::S(16), fa.y + ui::S(16)), ui::kText, shown + (caret ? "|" : ""));
+    ui::text(dl, 20, ImVec2(a.x + ui::S(36), b.y - ui::S(50)), ui::kMuted, "Type with the on-screen or a USB keyboard.  A / Enter: done   B / Esc: cancel   X: delete");
 }
 
 static void draw_toasts(ImDrawList *dl) {
@@ -483,6 +488,8 @@ void frame(float dt) {
     background::draw(dl, dt);
 
     bool typing = text_input::active();
+    if (typing)
+        text_input_keys();
     bool overlay = st.overlay != Overlay::None;
     bool focused = !typing && !overlay;
 
