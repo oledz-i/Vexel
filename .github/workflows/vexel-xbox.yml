@@ -1,0 +1,78 @@
+name: Vexel (Xbox)
+
+on:
+  push:
+    paths:
+      - 'vexel/**'
+      - '.github/workflows/vexel-xbox.yml'
+  pull_request:
+    paths:
+      - 'vexel/**'
+  workflow_dispatch:
+
+concurrency:
+  group: vexel-xbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build Xbox package
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Only the libraries the Vexel app uses, shallow, so checkout stays fast
+      - name: Check out submodules
+        run: git submodule update --init --depth 1 --jobs 4 external/imgui external/LibAtrac9 external/pugixml
+
+      - name: Version
+        shell: pwsh
+        run: |
+          $v = "0.1.${{ github.run_number }}"
+          echo "VEXEL_VERSION=$v" >> $env:GITHUB_ENV
+          (Get-Content vexel/Package.appxmanifest) -replace 'Version="0\.1\.0\.0"', "Version=""$v.0""" | Set-Content vexel/Package.appxmanifest
+
+      - name: Signing certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Vexel" -KeyUsage DigitalSignature -FriendlyName "Vexel" `
+            -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pw = ConvertTo-SecureString -String "vexel" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "$env:RUNNER_TEMP\Vexel.pfx" -Password $pw | Out-Null
+          echo "CERT_THUMB=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -G "Visual Studio 17 2022" -A x64
+          -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
+          -DVEXEL_VERSION="$env:VEXEL_VERSION"
+          -DVEXEL_CERT_FILE="$env:RUNNER_TEMP\Vexel.pfx" -DVEXEL_CERT_THUMBPRINT="$env:CERT_THUMB"
+          -S vexel -B build
+
+      - name: Build and package
+        shell: pwsh
+        run: >
+          msbuild build\Vexel.vcxproj /m /nologo /v:minimal
+          /p:Configuration=Release /p:Platform=x64
+          /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:GenerateAppxPackageOnBuild=true /p:AppxPackageSigningEnabled=true
+          /p:PackageCertificatePassword=vexel
+          /p:AppxPackageDir="$env:GITHUB_WORKSPACE\out\\"
+
+      - name: Collect package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force upload | Out-Null
+          Get-ChildItem out -Recurse -Include *.appx,*.msix,*.cer | ForEach-Object { Copy-Item $_.FullName upload\ }
+          Get-ChildItem upload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vexel-${{ env.VEXEL_VERSION }}-Xbox
+          path: upload/
+          if-no-files-found: error

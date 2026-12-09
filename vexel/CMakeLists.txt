@@ -1,0 +1,93 @@
+# Vexel: PS Vita emulation for Xbox (UWP / Dev Mode)
+# Configure with: cmake -G "Visual Studio 17 2022" -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0 -S vexel -B build-uwp
+cmake_minimum_required(VERSION 3.24)
+project(Vexel LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    message(FATAL_ERROR "Vexel builds as a UWP app. Configure with -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0")
+endif()
+
+if(NOT VEXEL_VERSION)
+    set(VEXEL_VERSION "0.1.0")
+endif()
+
+set(VEXEL_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
+set(EXT ${CMAKE_CURRENT_SOURCE_DIR}/../external)
+
+# ---- Third party (small, built here so the UWP build stays fast) ----
+add_library(vexel_imgui STATIC
+    ${EXT}/imgui/imgui.cpp
+    ${EXT}/imgui/imgui_draw.cpp
+    ${EXT}/imgui/imgui_tables.cpp
+    ${EXT}/imgui/imgui_widgets.cpp
+    ${EXT}/imgui/backends/imgui_impl_dx12.cpp)
+target_include_directories(vexel_imgui PUBLIC ${EXT}/imgui ${EXT}/imgui/backends)
+target_compile_definitions(vexel_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS "ImDrawIdx=unsigned int")
+
+file(GLOB LIBATRAC9_SOURCES ${EXT}/LibAtrac9/C/src/*.c)
+add_library(vexel_atrac9 STATIC ${LIBATRAC9_SOURCES})
+target_include_directories(vexel_atrac9 PUBLIC ${EXT}/LibAtrac9/C/src)
+set_target_properties(vexel_atrac9 PROPERTIES LINKER_LANGUAGE C)
+
+add_library(vexel_miniz STATIC ${EXT}/miniz/miniz.c)
+target_include_directories(vexel_miniz PUBLIC ${EXT}/miniz)
+target_compile_definitions(vexel_miniz PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+add_library(vexel_pugixml STATIC ${EXT}/pugixml/src/pugixml.cpp)
+target_include_directories(vexel_pugixml PUBLIC ${EXT}/pugixml/src)
+
+# ---- App ----
+set(VEXEL_SOURCES
+    src/pch.h
+    src/main.cpp
+    src/gpu.h src/gpu.cpp
+    src/ui.h src/ui.cpp
+    src/input.h src/input.cpp
+    src/text_input.h src/text_input.cpp
+    src/fsutil.h src/fsutil.cpp
+    src/settings.h src/settings.cpp
+    src/image.h src/image.cpp
+    src/library.h src/library.cpp
+    src/art.h src/art.cpp
+    src/audio.h src/audio.cpp
+    src/synth.h src/synth.cpp
+    src/themes.h src/themes.cpp
+    src/shell.h src/shell.cpp
+    src/screens_home.cpp
+    src/screens_livearea.cpp
+    src/screens_library.cpp
+    src/screens_settings.cpp
+    src/screens_misc.cpp
+    src/background.h src/background.cpp
+    src/emu.h src/emu.cpp
+)
+
+file(GLOB VEXEL_ASSETS ${VEXEL_ROOT}/assets/*)
+set_source_files_properties(${VEXEL_ASSETS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "Assets")
+
+add_executable(Vexel WIN32 ${VEXEL_SOURCES} ${VEXEL_ASSETS} Package.appxmanifest)
+target_include_directories(Vexel PRIVATE src)
+target_link_libraries(Vexel PRIVATE vexel_imgui vexel_atrac9 vexel_pugixml vexel_miniz
+    WindowsApp.lib d3d12.lib dxgi.lib d3dcompiler.lib xaudio2.lib
+    mfplat.lib mfreadwrite.lib mfuuid.lib windowscodecs.lib)
+target_compile_definitions(Vexel PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
+    "VEXEL_VERSION=\"${VEXEL_VERSION}\"")
+target_compile_options(Vexel PRIVATE /EHsc /bigobj /Zc:__cplusplus /MP /utf-8)
+set_target_properties(Vexel PROPERTIES
+    VS_WINDOWS_TARGET_PLATFORM_MIN_VERSION "10.0.19041.0"
+    VS_GLOBAL_AppxPackage true
+    VS_GLOBAL_ApplicationType "Windows Store"
+    VS_GLOBAL_AppxBundle "Never"
+    VS_GLOBAL_GenerateAppInstallerFile false)
+if(VEXEL_CERT_FILE)
+    set_target_properties(Vexel PROPERTIES
+        VS_GLOBAL_PackageCertificateKeyFile "${VEXEL_CERT_FILE}"
+        VS_GLOBAL_PackageCertificateThumbprint "${VEXEL_CERT_THUMBPRINT}")
+endif()
+foreach(t vexel_imgui vexel_atrac9 vexel_pugixml vexel_miniz)
+    target_compile_options(${t} PRIVATE /MP)
+endforeach()
+
