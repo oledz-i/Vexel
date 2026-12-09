@@ -63,6 +63,7 @@ set(VEXEL_SOURCES
     src/screens_misc.cpp
     src/background.h src/background.cpp
     src/emu.h src/emu.cpp
+    src/fsshim.cpp
 )
 
 file(GLOB VEXEL_ASSETS ${VEXEL_ROOT}/assets/*)

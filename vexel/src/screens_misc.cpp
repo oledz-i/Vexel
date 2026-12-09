@@ -32,6 +32,68 @@ static void type_folder_path() {
     });
 }
 
+// Opens the system folder picker. The folder is remembered (FutureAccessList), which is
+// what lets Vexel read it directly afterwards; on Xbox that's how USB drives are reached.
+void pick_folder(std::function<void(const std::wstring &)> done) {
+    using namespace winrt::Windows::Storage;
+    using namespace winrt::Windows::Storage::Pickers;
+    try {
+        FolderPicker picker;
+        picker.SuggestedStartLocation(PickerLocationId::ComputerFolder);
+        picker.FileTypeFilter().Append(L"*");
+        auto op = picker.PickSingleFolderAsync();
+        op.Completed([done](winrt::Windows::Foundation::IAsyncOperation<StorageFolder> const &o, winrt::Windows::Foundation::AsyncStatus status) {
+            if (status != winrt::Windows::Foundation::AsyncStatus::Completed)
+                return;
+            StorageFolder folder = o.GetResults();
+            if (!folder)
+                return;
+            try {
+                AccessCache::StorageApplicationPermissions::FutureAccessList().Add(folder);
+            } catch (...) {
+            }
+            std::wstring path(folder.Path());
+            post_ui([done, path] { done(path); });
+        });
+    } catch (...) {
+        toast("The folder picker isn't available here");
+    }
+}
+
+// Picks a file and copies it into `dest_dir` (used for firmware PUPs)
+void pick_file_into(const std::vector<std::wstring> &exts, const std::wstring &dest_dir, std::function<void(bool, const std::wstring &)> done) {
+    using namespace winrt::Windows::Storage;
+    using namespace winrt::Windows::Storage::Pickers;
+    try {
+        FileOpenPicker picker;
+        picker.SuggestedStartLocation(PickerLocationId::ComputerFolder);
+        for (auto &e : exts)
+            picker.FileTypeFilter().Append(e);
+        auto op = picker.PickSingleFileAsync();
+        op.Completed([dest_dir, done](winrt::Windows::Foundation::IAsyncOperation<StorageFile> const &o, winrt::Windows::Foundation::AsyncStatus status) {
+            if (status != winrt::Windows::Foundation::AsyncStatus::Completed)
+                return;
+            StorageFile file = o.GetResults();
+            if (!file)
+                return;
+            std::wstring name(file.Name());
+            std::thread([file, dest_dir, name, done] {
+                bool ok = false;
+                try {
+                    fsx::make_dirs(dest_dir);
+                    StorageFolder folder = StorageFolder::GetFolderFromPathAsync(dest_dir).get();
+                    file.CopyAsync(folder, name, NameCollisionOption::ReplaceExisting).get();
+                    ok = true;
+                } catch (...) {
+                }
+                post_ui([done, ok, name] { done(ok, name); });
+            }).detach();
+        });
+    } catch (...) {
+        toast("The file picker isn't available here");
+    }
+}
+
 void pick_folder_and_add() {
     using namespace winrt::Windows::Storage;
     using namespace winrt::Windows::Storage::Pickers;

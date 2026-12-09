@@ -14,6 +14,8 @@ using namespace vexel::input;
 namespace vexel::shell {
 
 void pick_folder_and_add();
+void pick_folder(std::function<void(const std::wstring &)> done);
+void pick_file_into(const std::vector<std::wstring> &exts, const std::wstring &dest_dir, std::function<void(bool, const std::wstring &)> done);
 
 // ---------------------------------------------------------------------------
 // Setting item builders (shared with per-game settings)
@@ -311,7 +313,12 @@ static void build(int cat, std::vector<MenuItem> &items) {
         items.push_back(action("Firmware", emu::firmware_installed() ? emu::firmware_version() : "Not installed", nullptr));
         auto pend = emu::pending_firmware_files();
         items.push_back(action("Firmware files found", pend.empty() ? "None" : std::to_string(pend.size()), nullptr));
-        items.push_back(action("Put PUP files in", narrow(paths().firmware_drop), nullptr));
+        items.push_back(action("Choose a firmware file (.PUP)", "", [] {
+            pick_file_into({L".pup"}, paths().firmware_drop, [](bool ok, const std::wstring &name) {
+                toast(ok ? narrow(name) + " added. Vexel installs it right away." : "Couldn't copy " + narrow(name));
+            });
+        }));
+        items.push_back(action("Or put PUP files in", narrow(paths().firmware_drop), nullptr));
         items.push_back(action("Check now", "", [] {
             auto p = emu::pending_firmware_files();
             if (p.empty())
@@ -356,6 +363,19 @@ static void build(int cat, std::vector<MenuItem> &items) {
             };
             items.push_back(m);
         }
+        items.push_back(action("Choose a folder for Vexel's data", "", [] {
+            pick_folder([](const std::wstring &folder) {
+                std::wstring target = fsx::join(folder, L"Vexel");
+                if (move_data_root(target)) {
+                    library().start_scan();
+                    reload_themes();
+                    audio::rescan_music();
+                    toast("Vexel now keeps its data in " + narrow(target));
+                } else {
+                    toast("Can't write to " + narrow(folder));
+                }
+            });
+        }));
         items.push_back(action("Graphics", gpu().adapter_name() + "  (Direct3D 12)", nullptr));
         items.push_back(action("Version", "Vexel " VEXEL_VERSION, nullptr));
         items.push_back(action("Emulation core", emu::core_available() ? "Ready" : "Not in this build", [] { message("Emulation core", emu::core_status()); }));
