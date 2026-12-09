@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'vexel/**'
+      - 'vita3k/vexel_core.*'
       - '.github/workflows/vexel-xbox.yml'
   pull_request:
     paths:
@@ -76,3 +77,85 @@ jobs:
           name: Vexel-${{ env.VEXEL_VERSION }}-Xbox
           path: upload/
           if-no-files-found: error
+
+  # Same app with the Vita3K core linked in (firmware install, decrypting dumps).
+  # Uses the core libraries cached by the core workflow; skipped until they exist.
+  package-with-core:
+    name: Build Xbox package with core
+    runs-on: windows-2022
+    timeout-minutes: 30
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache/restore@v4
+        id: core
+        with:
+          path: core-libs
+          key: vexel-core-libs-${{ hashFiles('vita3k/**', 'CMakeLists.txt', 'cmake/**', 'external/CMakeLists.txt', 'vcpkg.json', '.gitmodules') }}
+          restore-keys: vexel-core-libs-
+
+      - name: No core libraries yet
+        if: steps.core.outputs.cache-matched-key == ''
+        run: echo "The core workflow hasn't cached its libraries yet; skipping."
+
+      - name: Check out submodules
+        if: steps.core.outputs.cache-matched-key != ''
+        run: git submodule update --init --depth 1 --jobs 4 external/imgui external/LibAtrac9 external/pugixml
+
+      - name: Version
+        if: steps.core.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: |
+          $v = "0.1.${{ github.run_number }}"
+          echo "VEXEL_VERSION=$v" >> $env:GITHUB_ENV
+          (Get-Content vexel/Package.appxmanifest) -replace 'Version="0\.1\.0\.0"', "Version=""$v.0""" | Set-Content vexel/Package.appxmanifest
+
+      - name: Signing certificate
+        if: steps.core.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Vexel" -KeyUsage DigitalSignature -FriendlyName "Vexel" `
+            -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pw = ConvertTo-SecureString -String "vexel" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "$env:RUNNER_TEMP\Vexel.pfx" -Password $pw | Out-Null
+          echo "CERT_THUMB=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+
+      - uses: microsoft/setup-msbuild@v2
+        if: steps.core.outputs.cache-matched-key != ''
+
+      - name: Configure
+        if: steps.core.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: >
+          cmake -G "Visual Studio 17 2022" -A x64
+          "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0"
+          "-DVEXEL_VERSION=$env:VEXEL_VERSION"
+          "-DVEXEL_WITH_CORE=ON" "-DVEXEL_CORE_LIB_DIR=$env:GITHUB_WORKSPACE\core-libs"
+          "-DVEXEL_CERT_FILE=$env:RUNNER_TEMP\Vexel.pfx" "-DVEXEL_CERT_THUMBPRINT=$env:CERT_THUMB"
+          -S vexel -B build
+
+      - name: Build and package
+        if: steps.core.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: >
+          msbuild build\Vexel.vcxproj /m /nologo /v:minimal
+          /p:Configuration=Release /p:Platform=x64
+          /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly
+          /p:GenerateAppxPackageOnBuild=true /p:AppxPackageSigningEnabled=true
+          /p:PackageCertificatePassword=vexel
+          "/p:AppxPackageDir=$env:GITHUB_WORKSPACE\out\\"
+
+      - name: Collect package
+        if: steps.core.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force upload | Out-Null
+          Get-ChildItem out -Recurse -Include *.msix,*.appx,*.cer | Where-Object { $_.Name -notmatch 'VCLibs\.(ARM|ARM64|x86)\.' } | ForEach-Object { Copy-Item $_.FullName upload\ }
+
+      - uses: actions/upload-artifact@v4
+        if: steps.core.outputs.cache-matched-key != ''
+        with:
+          name: Vexel-${{ env.VEXEL_VERSION }}-Xbox-with-core
+          path: upload/

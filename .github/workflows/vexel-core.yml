@@ -34,17 +34,26 @@ jobs:
         run: git submodule update --init --recursive --depth 1 --jobs 8
 
       - name: Restore vcpkg cache
-        uses: actions/cache@v4
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
         with:
           path: C:\vcpkg-binary-cache
-          key: vexel-core-vcpkg-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
-          restore-keys: vexel-core-vcpkg-${{ hashFiles('vcpkg.json') }}-
+          key: vexel-core-vcpkg-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vexel-core-vcpkg-
 
       - name: Dependencies
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
           .\.ci\setup-windows-msvc.ps1 -VcpkgTriplet 'x64-windows-static-md'
+
+      # Save right away, so a failing core build doesn't throw away 25 minutes of dependencies
+      - name: Save vcpkg cache
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\vcpkg-binary-cache
+          key: vexel-core-vcpkg-${{ hashFiles('vcpkg.json') }}
 
       - uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
@@ -60,4 +69,20 @@ jobs:
 
       - name: Build
         shell: bash
-        run: cmake --build build/ci-windows-msvc --config Release --target vita3k
+        run: cmake --build build/ci-windows-msvc --config Release --target vita3k -- -k 0
+
+      # Every static library the core needs, in one folder the Xbox app links from
+      - name: Collect core libraries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force core-libs | Out-Null
+          Get-ChildItem build/ci-windows-msvc -Recurse -Filter *.lib | Where-Object { $_.FullName -notmatch 'CMakeFiles' } | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force }
+          foreach ($d in @("$env:VCPKG_ROOT\installed\x64-windows-static-md\lib", "vcpkg_installed\x64-windows-static-md\lib", "build\ci-windows-msvc\vcpkg_installed\x64-windows-static-md\lib")) {
+            if (Test-Path $d) { Get-ChildItem $d -Filter *.lib | ForEach-Object { Copy-Item $_.FullName core-libs\ -Force } }
+          }
+          "{0} libraries, {1:N0} MB" -f (Get-ChildItem core-libs).Count, ((Get-ChildItem core-libs | Measure-Object Length -Sum).Sum / 1MB)
+
+      - uses: actions/cache/save@v4
+        with:
+          path: core-libs
+          key: vexel-core-libs-${{ hashFiles('vita3k/**', 'CMakeLists.txt', 'cmake/**', 'external/CMakeLists.txt', 'vcpkg.json', '.gitmodules') }}
