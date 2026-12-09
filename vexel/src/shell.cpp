@@ -135,6 +135,12 @@ static void core_jobs(float dt) {
     if (timer < 2.f || !emu::core_ready())
         return;
     timer = 0.f;
+    static bool hinted = false;
+    if (!hinted) {
+        hinted = true;
+        if (!emu::firmware_installed() && emu::pending_firmware_files().empty())
+            toast("Add your PS Vita firmware in Settings > Firmware for the real Vita music and LiveAreas", 6.0);
+    }
     if (emu::firmware_progress() < 0 && !emu::pending_firmware_files().empty()) {
         if (emu::install_pending_firmware([](const std::string &v) {
                 post_ui([v] {

@@ -81,6 +81,7 @@ bool boot(const GamePtr &g, std::string &error) {
         return false;
     }
     error = core_status();
+    log("Boot %s (%s) from %s: not started: %s", g->title_id.c_str(), g->title.c_str(), narrow(g->path).c_str(), error.c_str());
     return false;
 }
 
@@ -140,6 +141,7 @@ bool install_pending_firmware(std::function<void(const std::string &)> done) {
                 });
             } catch (...) {
             }
+            log("Firmware %s: %s", narrow(files[i]).c_str(), v.empty() ? "install failed" : ("installed " + v).c_str());
             if (!v.empty()) {
                 last = v;
                 if (fsx::lower(fsx::filename(files[i])).find(L"psvupdat") != std::wstring::npos)
@@ -186,6 +188,7 @@ bool install_game(const GamePtr &g, std::function<void(bool ok, const std::strin
             }
         } catch (...) {
         }
+        log("Install/decrypt %s: %s %s", narrow(src).c_str(), ok ? "ok" : "failed", id.c_str());
         if (done)
             done(ok, id);
     }).detach();

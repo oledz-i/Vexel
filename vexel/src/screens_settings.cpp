@@ -2,6 +2,7 @@
 #include "background.h"
 #include "emu.h"
 #include "fsutil.h"
+#include "ftp.h"
 #include "gpu.h"
 #include "input.h"
 #include "settings.h"
@@ -388,6 +389,19 @@ static void build(int cat, std::vector<MenuItem> &items) {
             toast("Art cache cleared");
         }));
         items.push_back(action("Log file", narrow(fsx::join(fsx::local_dir(), L"vexel.log")), nullptr));
+#ifdef VEXEL_DEV_BUILD
+        {
+            MenuItem m = toggle(s, "FTP server (dev build)", "dev.ftp", true, [] {
+                if (settings().get_bool("dev.ftp", true))
+                    ftp::start(2121);
+                else
+                    ftp::stop();
+            });
+            if (ftp::running())
+                m.value = ftp::address();
+            items.push_back(m);
+        }
+#endif
         break;
     }
     }

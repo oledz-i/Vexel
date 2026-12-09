@@ -4,6 +4,7 @@
 #include "art.h"
 #include "audio.h"
 #include "fsutil.h"
+#include "ftp.h"
 #include "gpu.h"
 #include "input.h"
 #include "settings.h"
@@ -79,6 +80,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         audio::init();
         art::init();
         shell::init();
+#ifdef VEXEL_DEV_BUILD
+        if (settings().get_bool("dev.ftp", true))
+            ftp::start(2121);
+#endif
+        log("GPU %s, output %ux%u", gpu().adapter_name().c_str(), gpu().width(), gpu().height());
 
         auto last = std::chrono::steady_clock::now();
         double trim_timer = 0;
@@ -113,6 +119,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             }
         }
         settings().save();
+#ifdef VEXEL_DEV_BUILD
+        ftp::stop();
+#endif
         art::shutdown();
         audio::shutdown();
         gpu().wait_idle();

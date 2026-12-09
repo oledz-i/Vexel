@@ -64,6 +64,7 @@ set(VEXEL_SOURCES
     src/background.h src/background.cpp
     src/emu.h src/emu.cpp
     src/fsshim.cpp
+    src/ftp.h src/ftp.cpp
 )
 
 file(GLOB VEXEL_ASSETS ${VEXEL_ROOT}/assets/*)
@@ -105,7 +106,7 @@ endif()
 add_executable(Vexel WIN32 ${VEXEL_SOURCES} ${VEXEL_ASSETS} ${VEXEL_EXTRA_CONTENT} ${VEXEL_CORE_CONTENT} Package.appxmanifest)
 target_include_directories(Vexel PRIVATE src)
 target_link_libraries(Vexel PRIVATE vexel_imgui vexel_atrac9 vexel_pugixml vexel_miniz
-    WindowsApp.lib d3d12.lib dxgi.lib d3dcompiler.lib xaudio2.lib
+    WindowsApp.lib ws2_32.lib d3d12.lib dxgi.lib d3dcompiler.lib xaudio2.lib
     mfplat.lib mfreadwrite.lib mfuuid.lib windowscodecs.lib)
 target_compile_definitions(Vexel PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
     "VEXEL_VERSION=\"${VEXEL_VERSION}\"")
@@ -119,6 +120,10 @@ set_target_properties(Vexel PROPERTIES
 # The Vita3K core, built separately for Windows x64 (see .github/workflows/vexel-xbox.yml),
 # linked in as static libraries. Desktop-only DLLs are delay-loaded so the app still starts
 # on Xbox as long as those code paths are never used.
+option(VEXEL_DEV_BUILD "Dev build extras (FTP server for logs)" ON)
+if(VEXEL_DEV_BUILD)
+    target_compile_definitions(Vexel PRIVATE VEXEL_DEV_BUILD=1)
+endif()
 option(VEXEL_WITH_CORE "Link the Vita3K core libraries" OFF)
 if(VEXEL_WITH_CORE)
     file(GLOB_RECURSE VEXEL_CORE_LIBS "${VEXEL_CORE_LIB_DIR}/*.lib")
