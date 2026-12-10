@@ -186,6 +186,7 @@ extern const GUID KSDATAFORMAT_SUBTYPE_IEEE_FLOAT = {0x00000003, 0x0000, 0x0010,
 }
 #endif
 
+#ifdef VEXEL_WITH_CORE
 // ---------------------------------------------------------------------------------------
 // Delay-loaded desktop DLLs: if one (or one of its functions) isn't there on this console
 // mode, log it and hand back a stub that returns 0 instead of crashing the app.
@@ -213,3 +214,4 @@ static FARPROC WINAPI vx_delay_failure(unsigned notify, PDelayLoadInfo info) {
 }
 
 extern "C" const PfnDliHook __pfnDliFailureHook2 = vx_delay_failure;
+#endif // VEXEL_WITH_CORE
