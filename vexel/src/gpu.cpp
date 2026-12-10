@@ -96,6 +96,12 @@ bool Gpu::create_swapchain() {
     sd.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
     ComPtr<IDXGISwapChain1> sc1;
     HRESULT hr = factory_->CreateSwapChainForCoreWindow(queue_.Get(), winrt::get_unknown(window_), &sd, nullptr, &sc1);
+    if (FAILED(hr) && (width_ > 1920 || height_ > 1080)) {
+        log("CreateSwapChainForCoreWindow %ux%u failed 0x%08X, trying 1920x1080", width_, height_, (unsigned)hr);
+        width_ = sd.Width = 1920;
+        height_ = sd.Height = 1080;
+        hr = factory_->CreateSwapChainForCoreWindow(queue_.Get(), winrt::get_unknown(window_), &sd, nullptr, &sc1);
+    }
     if (FAILED(hr)) {
         log("CreateSwapChainForCoreWindow failed 0x%08X", (unsigned)hr);
         return false;

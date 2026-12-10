@@ -94,23 +94,58 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         });
         init_paths_and_settings();
         log("Vexel %s starting", VEXEL_VERSION);
-        if (!gpu().init(window_)) {
+
+        // Safe mode: if the last launch died before it got going, skip the heavy parts
+        // this time (core, music, art) so the app always opens and logs can be fetched
+        const std::wstring marker = fsx::join(fsx::local_dir(), L"starting.flag");
+        const bool safe_mode = fsx::exists(marker);
+        fsx::write_file(marker, "1", 1);
+        if (safe_mode)
+            log("Safe mode: the last launch didn't finish starting, core/music/art are off for this run");
+
+        auto stage = [&](const char *name, auto &&fn) {
+            log("Init: %s", name);
+            try {
+                fn();
+            } catch (const winrt::hresult_error &e) {
+                log("Init: %s failed (0x%08X %ls)", name, (unsigned)e.code(), e.message().c_str());
+            } catch (const std::exception &e) {
+                log("Init: %s failed (%s)", name, e.what());
+            } catch (...) {
+                log("Init: %s failed", name);
+            }
+        };
+
+        bool gpu_ok = false;
+        stage("Direct3D 12", [&] { gpu_ok = gpu().init(window_); });
+        if (!gpu_ok) {
             log("Direct3D 12 could not start");
+            DeleteFileFromAppW(marker.c_str());
             return;
         }
-        input::init(window_);
-        ui::init(1.f);
-        audio::init();
-        art::init();
-        shell::init();
 #ifdef VEXEL_DEV_BUILD
-        if (settings().get_bool("dev.ftp", true))
-            ftp::start(2121);
+        // FTP first, so logs can be grabbed even if something later goes wrong
+        stage("FTP", [&] {
+            if (settings().get_bool("dev.ftp", true))
+                ftp::start(2121);
+        });
 #endif
+        stage("input", [&] { input::init(window_); });
+        stage("ui", [&] { ui::init(1.f); });
+        if (!safe_mode) {
+            stage("audio", [&] { audio::init(); });
+            stage("art", [&] { art::init(); });
+        }
+        emu::set_safe_mode(safe_mode);
+        stage("shell", [&] { shell::init(); });
+        if (safe_mode)
+            shell::message("Safe mode", "Vexel didn't finish starting last time, so the emulator core, music and art downloads are off for this run. Restart Vexel to try normally again. The log is vexel.log.");
         log("GPU %s, output %ux%u", gpu().adapter_name().c_str(), gpu().width(), gpu().height());
 
         auto last = std::chrono::steady_clock::now();
         double trim_timer = 0;
+        double alive = 0;
+        bool marker_cleared = false;
         while (!closed_) {
             window_.Dispatcher().ProcessEvents(visible_ ? CoreProcessEventsOption::ProcessAllIfPresent : CoreProcessEventsOption::ProcessOneAndAllPending);
             if (!visible_)
@@ -119,6 +154,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             float dt = std::chrono::duration<float>(now - last).count();
             last = now;
             dt = std::clamp(dt, 0.f, 0.1f);
+            alive += dt;
+            if (!marker_cleared && alive > 8.0) {
+                marker_cleared = true;
+                DeleteFileFromAppW(marker.c_str());
+                log("Started fine");
+            }
 
             if (resized_) {
                 resized_ = false;

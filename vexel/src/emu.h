@@ -5,6 +5,7 @@
 namespace vexel::emu {
 
 // Bridge to the Vita3K core (D3D12 renderer). The frontend talks only to this.
+void set_safe_mode(bool on); // skip the core this run (last launch crashed)
 void start_core();   // background init of the core (firmware, installs)
 bool core_linked();  // this build contains the core
 bool core_ready();   // core initialized

@@ -185,3 +185,31 @@ extern const GUID KSDATAFORMAT_SUBTYPE_PCM = {0x00000001, 0x0000, 0x0010, {0x80,
 extern const GUID KSDATAFORMAT_SUBTYPE_IEEE_FLOAT = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
 }
 #endif
+
+// ---------------------------------------------------------------------------------------
+// Delay-loaded desktop DLLs: if one (or one of its functions) isn't there on this console
+// mode, log it and hand back a stub that returns 0 instead of crashing the app.
+#include <delayimp.h>
+namespace vexel {
+void log(const char *fmt, ...);
+}
+
+static INT_PTR WINAPI vx_missing_import() {
+    return 0;
+}
+
+static FARPROC WINAPI vx_delay_failure(unsigned notify, PDelayLoadInfo info) {
+    if (notify == dliFailLoadLib) {
+        vexel::log("Delay-load: %s isn't available, using stubs", info && info->szDll ? info->szDll : "?");
+        // Any module works here: the lookups that follow fail and land in dliFailGetProc
+        return (FARPROC)GetModuleHandleW(L"kernel32.dll");
+    }
+    if (notify == dliFailGetProc) {
+        if (info && info->dlp.fImportByName)
+            vexel::log("Delay-load: %s!%s missing, stubbed", info->szDll, info->dlp.szProcName);
+        return (FARPROC)&vx_missing_import;
+    }
+    return nullptr;
+}
+
+extern "C" const PfnDliHook __pfnDliFailureHook2 = vx_delay_failure;

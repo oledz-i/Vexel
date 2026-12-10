@@ -21,12 +21,20 @@ static std::mutex g_mutex;
 static std::thread g_worker;
 #endif
 
+static bool g_safe_mode = false;
+void set_safe_mode(bool on) { g_safe_mode = on; }
+
 void start_core() {
 #ifdef VEXEL_WITH_CORE
+    if (g_safe_mode) {
+        log("Core init skipped (safe mode)");
+        return;
+    }
     int expected = 0;
     if (!g_core_state.compare_exchange_strong(expected, 1))
         return;
     g_worker = std::thread([] {
+        log("Core init: starting (data %s)", narrow(paths().data).c_str());
         vexel_core::InitInfo info;
         info.root = std::filesystem::path(paths().data);
         info.static_assets = std::filesystem::path(fsx::install_dir());
